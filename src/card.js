@@ -57,6 +57,29 @@ export class VEBuilderCard extends HTMLElement {
   getCardSize(){return Math.max(2,(this.config?.blocks.length??1)*2);}
   getGridOptions(){return {columns:12,rows:'auto'};}
   get state(){return this._hass?.states??{};}
+  openCabinSeat(heat,cool){
+    const dialog=document.createElement('dialog');
+    dialog.style.cssText='background:var(--card-background-color,#202124);color:var(--primary-text-color,#fff);border:1px solid var(--divider-color,#555);border-radius:16px;padding:20px;max-width:90vw;min-width:240px';
+    const title=document.createElement('h3');title.textContent=this.t('Climatización del asiento');dialog.append(title);
+    const status=document.createElement('p');status.setAttribute('role','status');
+    for(const [id,label,color] of [[heat,'Calefacción','#ef4444'],[cool,'Ventilación','#38bdf8']]){
+      if(!id)continue;
+      const st=this.state[id],domain=id.split('.')[0],heading=document.createElement('p');heading.textContent=this.t(label);heading.style.color=color;dialog.append(heading);
+      const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:8px';dialog.append(row);
+      const options=domain==='select'?st?.attributes?.options:domain==='switch'?['off','on']:null;
+      if(!Array.isArray(options)){
+        const button=document.createElement('button');button.textContent=this.t('Más información');button.onclick=()=>{dialog.close();this.moreInfo(id);};row.append(button);continue;
+      }
+      for(const option of options){
+        const button=document.createElement('button');button.textContent=String(option);button.style.cssText='padding:10px;border-radius:8px;border:1px solid '+color+';background:transparent;color:inherit';
+        button.setAttribute('aria-pressed',String(st?.state===option));if(st?.state===option)button.style.background=color+'44';
+        button.disabled=!st||['unknown','unavailable'].includes(st.state);
+        button.onclick=async()=>{const buttons=[...dialog.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{await this._hass.callService(domain,domain==='select'?'select_option':option==='on'?'turn_on':'turn_off',domain==='select'?{entity_id:id,option}:{entity_id:id});dialog.close();}catch{status.textContent=this.t('No se pudo enviar la orden.');buttons.forEach(b=>b.disabled=false);}};
+        row.append(button);
+      }
+    }
+    dialog.append(status);const close=document.createElement('button');close.textContent=this.t('Cerrar');close.style.marginTop='16px';close.onclick=()=>dialog.close();dialog.append(close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});this.shadowRoot.append(dialog);dialog.showModal();
+  }
   moreInfo(entity){if(entity&&this.state[entity])this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity},bubbles:true,composed:true}));}
   date(entity){const date=Date.parse(this.state[entity]?.last_updated);return Number.isFinite(date)?new Date(date).toLocaleString(this.lang):this.t('Sin fecha');}
   severity(field,value=this.state[field.entity]?.state){const severity=valueSeverity(value,field.colors);return severity?'value-'+severity:'';}
@@ -137,7 +160,7 @@ export class VEBuilderCard extends HTMLElement {
       if(!heat&&!cool)return '';
       const h=levelFor(heat),c=levelFor(cool),color=h>0?'#ef4444':c>0?'#38bdf8':'#89939d',level=Math.max(h||0,c||0),entity=h>0?heat:c>0?cool:heat||cool;
       const label=[heat,cool].filter(Boolean).map(id=>(this.state[id]?.attributes?.friendly_name||id)+': '+(this.state[id]?.state??'unknown')).join(' / ');
-      return `<g role="button" tabindex="0" data-entity="${escape(entity)}" aria-label="${escape(label)}"><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}${level>0?`<text x="${x+11}" y="${y+16}" fill="${color}" font-size="8" text-anchor="middle">${level}</text>`:''}</g>`;
+      return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}"><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}${level>0?`<text x="${x+11}" y="${y+16}" fill="${color}" font-size="8" text-anchor="middle">${level}</text>`:''}</g>`;
     }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-entity="${escape(id)}" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="151" cy="128" r="10" fill="#303941" stroke="${color}" stroke-width="2"/><path d="M142 128 H160 M151 128 V137" stroke="${color}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${146+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
     const climateState=this.state[climate.climate_entity],temperatureState=this.state[climate.temperature_entity];
     const current=number(temperatureState?.attributes?.current_temperature??temperatureState?.state??climateState?.attributes?.current_temperature),target=number(climateState?.attributes?.temperature);
@@ -278,6 +301,7 @@ export class VEBuilderCard extends HTMLElement {
     this.shadowRoot.querySelectorAll('[data-field]').forEach(el=>el.addEventListener('click',()=>this.activate(fields.find(f=>f.id===el.dataset.field))));
     const statuses=this.config.blocks.flatMap(b=>b.vehicle_status??[]);
     this.shadowRoot.querySelectorAll('[data-vehicle-status]').forEach(el=>el.addEventListener('click',()=>{const item=statuses.find(item=>item.id===el.dataset.vehicleStatus);if(item?.entity&&this.state[item.entity])this.moreInfo(item.entity);}));
+    this.shadowRoot.querySelectorAll('[data-cabin-heat]').forEach(el=>{const open=()=>this.openCabinSeat(el.dataset.cabinHeat,el.dataset.cabinCool);el.addEventListener('click',open);el.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();open();}});});
     this.shadowRoot.querySelectorAll('[data-entity]').forEach(el=>{const open=()=>this.moreInfo(el.dataset.entity);el.addEventListener('click',open);if(el.localName!=='button')el.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();open();}});});
     this.shadowRoot.querySelectorAll('[data-limit]').forEach(el=>{el.addEventListener('input',()=>{this._editingSlider=true;const f=fields.find(f=>f.id===el.dataset.limit);[...this.shadowRoot.querySelectorAll('[data-limit-label]')].find(label=>label.dataset.limitLabel===el.dataset.limit).textContent=`${format(el.value,f.decimals,this.lang)} ${f.unit??this.state[f.entity]?.attributes.unit_of_measurement??''}`;});el.addEventListener('change',async()=>{const f=fields.find(f=>f.id===el.dataset.limit);try{await this._hass.callService(f.entity.startsWith('number.')?'number':'input_number','set_value',{entity_id:f.entity,value:Number(el.value)});this.feedback=this.t('Límite enviado.');}catch{this.feedback=this.t('No se pudo guardar el límite.');}finally{this._editingSlider=false;this._dirty=true;this.render();}});el.addEventListener('blur',()=>{if(this._editingSlider){this._editingSlider=false;this.render();}});});
     this._mapHosts=[...this.shadowRoot.querySelectorAll('[data-map]')];
