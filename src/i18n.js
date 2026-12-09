@@ -2415,3 +2415,132 @@ for(const [key,labels] of Object.entries({
     "Wacht tot de andere modus uitgeschakeld is."
   ]
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
+
+for(const [key,labels] of Object.entries({
+  "Frontal central": [
+    "Vorne mittig",
+    "Avant centre",
+    "Anteriore centrale",
+    "Dianteira central",
+    "Voor midden"
+  ],
+  "Trasera central": [
+    "Hinten mittig",
+    "Arrière centre",
+    "Posteriore centrale",
+    "Traseira central",
+    "Achter midden"
+  ],
+  "Calefacción asiento conductor": [
+    "Fahrersitzheizung",
+    "Chauffage du siège conducteur",
+    "Riscaldamento sedile conducente",
+    "Aquecimento do banco do condutor",
+    "Bestuurdersstoelverwarming"
+  ],
+  "Ventilación asiento conductor": [
+    "Fahrersitzbelüftung",
+    "Ventilation du siège conducteur",
+    "Ventilazione sedile conducente",
+    "Ventilação do banco do condutor",
+    "Bestuurdersstoelventilatie"
+  ],
+  "Calefacción asiento acompañante": [
+    "Beifahrersitzheizung",
+    "Chauffage du siège passager",
+    "Riscaldamento sedile passeggero",
+    "Aquecimento do banco do passageiro",
+    "Passagiersstoelverwarming"
+  ],
+  "Ventilación asiento acompañante": [
+    "Beifahrersitzbelüftung",
+    "Ventilation du siège passager",
+    "Ventilazione sedile passeggero",
+    "Ventilação do banco do passageiro",
+    "Passagiersstoelventilatie"
+  ],
+  "Calefacción asiento trasero izquierdo": [
+    "Sitzheizung hinten links",
+    "Chauffage siège arrière gauche",
+    "Riscaldamento sedile posteriore sinistro",
+    "Aquecimento banco traseiro esquerdo",
+    "Stoelverwarming linksachter"
+  ],
+  "Calefacción asiento trasero derecho": [
+    "Sitzheizung hinten rechts",
+    "Chauffage siège arrière droit",
+    "Riscaldamento sedile posteriore destro",
+    "Aquecimento banco traseiro direito",
+    "Stoelverwarming rechtsachter"
+  ],
+  "Ventilación asiento trasero izquierdo": [
+    "Sitzbelüftung hinten links",
+    "Ventilation siège arrière gauche",
+    "Ventilazione sedile posteriore sinistro",
+    "Ventilação banco traseiro esquerdo",
+    "Stoelventilatie linksachter"
+  ],
+  "Ventilación asiento trasero derecho": [
+    "Sitzbelüftung hinten rechts",
+    "Ventilation siège arrière droit",
+    "Ventilazione sedile posteriore destro",
+    "Ventilação banco traseiro direito",
+    "Stoelventilatie rechtsachter"
+  ],
+  "Automático según temperatura": [
+    "Automatisch nach Temperatur",
+    "Automatique selon température",
+    "Automatico in base alla temperatura",
+    "Automático conforme temperatura",
+    "Automatisch op temperatuur"
+  ],
+  "Manual": [
+    "Manuell",
+    "Manuel",
+    "Manuale",
+    "Manual",
+    "Handmatig"
+  ],
+  "Climatización del asiento": [
+    "Sitzklimatisierung",
+    "Climatisation du siège",
+    "Climatizzazione sedile",
+    "Climatização do banco",
+    "Stoelklimaatregeling"
+  ],
+  "vehicle_steering_side": [
+    "Lenkradposition",
+    "Position du volant",
+    "Posizione volante",
+    "Posição do volante",
+    "Stuurpositie"
+  ],
+  "vehicle_charge_port_position": [
+    "Position Ladeanschluss",
+    "Position du port de recharge",
+    "Posizione porta di ricarica",
+    "Posição da porta de carregamento",
+    "Positie laadpoort"
+  ],
+  "mode_selection": [
+    "Modusauswahl",
+    "Sélection du mode",
+    "Selezione modalità",
+    "Seleção do modo",
+    "Modusselectie"
+  ],
+  "heat_below": [
+    "Heizen unter (°C)",
+    "Chauffer sous (°C)",
+    "Riscaldare sotto (°C)",
+    "Aquecer abaixo de (°C)",
+    "Verwarmen onder (°C)"
+  ],
+  "cool_above": [
+    "Kühlen über (°C)",
+    "Refroidir au-dessus de (°C)",
+    "Raffreddare sopra (°C)",
+    "Arrefecer acima de (°C)",
+    "Koelen boven (°C)"
+  ]
+})){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
