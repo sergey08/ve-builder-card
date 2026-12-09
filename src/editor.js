@@ -387,6 +387,11 @@ export class VEBuilderEditor extends HTMLElement {
         const box=this.panel(body,block.id+'-body-'+key,label);
         this.form(box,{open_value:'on',closed_value:'off',...block.body_parts[key]},[entity('entity'),text('name'),text('open_value'),text('closed_value')],patch=>{block.body_parts[key]={open_value:'on',closed_value:'off',...block.body_parts[key],...patch};this.emit();});
       }
+      const cabin=this.panel(panel,block.id+'-cabin-climate','Climatización');
+      const cabinLabels={climate_entity:'Climatizador',maximum_heating_entity:'Calefacción máxima',maximum_cooling_entity:'Refrigeración máxima',defrost_entity:'Desempañado',temperature_entity:'Temperatura interior',steering_entity:'Volante calefactable',driver_heating_entity:'Calefacción asiento conductor',driver_ventilation_entity:'Ventilación asiento conductor',passenger_heating_entity:'Calefacción asiento acompañante',passenger_ventilation_entity:'Ventilación asiento acompañante',rear_left_heating_entity:'Calefacción asiento trasero izquierdo',rear_right_heating_entity:'Calefacción asiento trasero derecho'};
+      const cabinDomains={climate_entity:['climate','switch'],maximum_heating_entity:['switch','button'],maximum_cooling_entity:['switch','button'],defrost_entity:['switch','button'],temperature_entity:['sensor','climate']};
+      const cabinForm=this.form(cabin,block.cabin_climate??{},Object.keys(cabinLabels).map(key=>entity(key,cabinDomains[key]??['select','number','switch'])),patch=>{block.cabin_climate={...block.cabin_climate,...patch};this.emit();});
+      cabinForm.computeLabel=field=>this.t(cabinLabels[field.name]);
       const gear=this.panel(panel,block.id+'-gear','Marcha');
       this.form(gear,block,[entity('gear_entity'),text('gear_name')],patch=>{Object.assign(block,patch);this.emit();});
 
