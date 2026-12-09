@@ -404,6 +404,7 @@ export class VEBuilderEditor extends HTMLElement {
         button.addEventListener('click',()=>{block.vehicle_body_style=id;for(const child of gallery.children){child.setAttribute('aria-pressed',String(child===button));child.style.border=child===button?'2px solid var(--primary-color)':'1px solid var(--divider-color)';}this.emit();});
       }
       appearance.append(gallery);
+      this.form(appearance,{vehicle_steering_side:'left',vehicle_charge_port_position:'rear_right',...block},[select('vehicle_steering_side',{left:'Izquierda',right:'Derecha'}),select('vehicle_charge_port_position',{rear_right:'Trasera derecha',rear_left:'Trasera izquierda',front_right:'Delantera derecha',front_left:'Delantera izquierda',front_center:'Frontal central',rear_center:'Trasera central'})],patch=>{Object.assign(block,patch);this.emit();});
       const palette={silver:'#a7b3bf',white:'#ffffff',black:'#202830',blue:'#326da5',red:'#ad3541'};
       const colorRow=document.createElement('div');colorRow.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0';
       const picker=document.createElement('input');picker.type='color';picker.setAttribute('aria-label',this.t('Color de la carrocería'));picker.value=/^#[0-9a-f]{6}$/i.test(block.vehicle_body_color||'')?block.vehicle_body_color:palette[block.vehicle_body_color]||palette.silver;
