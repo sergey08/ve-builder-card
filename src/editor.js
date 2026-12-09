@@ -392,6 +392,10 @@ export class VEBuilderEditor extends HTMLElement {
       const cabinDomains={climate_entity:['climate','switch'],maximum_heating_entity:['switch','button'],maximum_cooling_entity:['switch','button'],defrost_entity:['switch','button'],temperature_entity:['sensor','climate']};
       const cabinForm=this.form(cabin,block.cabin_climate??{},Object.keys(cabinLabels).map(key=>entity(key,cabinDomains[key]??['select','number','switch'])),patch=>{block.cabin_climate={...block.cabin_climate,...patch};this.emit();});
       cabinForm.computeLabel=field=>this.t(cabinLabels[field.name]);
+      const climateSettings={mode_selection:'auto',heat_below:15,cool_above:23,...block.cabin_climate};
+      const climateSettingsForm=this.form(cabin,climateSettings,[select('mode_selection',{auto:'Automático según temperatura',manual:'Manual'}),numeric('heat_below',-40,60,0.5),numeric('cool_above',-40,60,0.5)],patch=>{const next={...climateSettings,...block.cabin_climate,...patch};if(Number(next.heat_below)>Number(next.cool_above)){if('heat_below' in patch)next.cool_above=next.heat_below;else next.heat_below=next.cool_above;}block.cabin_climate=next;this.emit();});
+      climateSettingsForm.computeLabel=field=>this.t(({mode_selection:'Selección de frío y calor',heat_below:'Calefacción por debajo de',cool_above:'Ventilación por encima de'})[field.name]);
+
       const gear=this.panel(panel,block.id+'-gear','Marcha');
       this.form(gear,block,[entity('gear_entity'),text('gear_name')],patch=>{Object.assign(block,patch);this.emit();});
 
