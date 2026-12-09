@@ -2223,3 +2223,195 @@ Object.assign(EN,{
   "heat_below": "Heat below (°C)",
   "cool_above": "Cool above (°C)"
 });
+
+for(const [key,labels] of Object.entries({
+  "Carrocería": [
+    "Karosserie",
+    "Carrosserie",
+    "Carrozzeria",
+    "Carroçaria",
+    "Carrosserie"
+  ],
+  "Automática": [
+    "Automatisch",
+    "Automatique",
+    "Automatica",
+    "Automática",
+    "Automatisch"
+  ],
+  "Clásica": [
+    "Klassisch",
+    "Classique",
+    "Classica",
+    "Clássica",
+    "Klassiek"
+  ],
+  "Berlina": [
+    "Limousine",
+    "Berline",
+    "Berlina",
+    "Sedã",
+    "Sedan"
+  ],
+  "Compacto": [
+    "Kompakt",
+    "Compacte",
+    "Compatta",
+    "Compacto",
+    "Compact"
+  ],
+  "Color de la carrocería": [
+    "Karosseriefarbe",
+    "Couleur de carrosserie",
+    "Colore carrozzeria",
+    "Cor da carroçaria",
+    "Carrosseriekleur"
+  ],
+  "Restaurar color predeterminado": [
+    "Standardfarbe wiederherstellen",
+    "Rétablir la couleur par défaut",
+    "Ripristina colore predefinito",
+    "Restaurar cor predefinida",
+    "Standaardkleur herstellen"
+  ],
+  "Izquierda": [
+    "Links",
+    "Gauche",
+    "Sinistra",
+    "Esquerda",
+    "Links"
+  ],
+  "Derecha": [
+    "Rechts",
+    "Droite",
+    "Destra",
+    "Direita",
+    "Rechts"
+  ],
+  "Climatización": [
+    "Klimatisierung",
+    "Climatisation",
+    "Climatizzazione",
+    "Climatização",
+    "Klimaatregeling"
+  ],
+  "Climatizador": [
+    "Klimaanlage",
+    "Climatiseur",
+    "Climatizzatore",
+    "Ar condicionado",
+    "Klimaatsysteem"
+  ],
+  "Calefacción máxima": [
+    "Maximale Heizung",
+    "Chauffage maximal",
+    "Riscaldamento massimo",
+    "Aquecimento máximo",
+    "Maximale verwarming"
+  ],
+  "Refrigeración máxima": [
+    "Maximale Kühlung",
+    "Refroidissement maximal",
+    "Raffreddamento massimo",
+    "Arrefecimento máximo",
+    "Maximale koeling"
+  ],
+  "Desempañado": [
+    "Entfrosten",
+    "Désembuage",
+    "Disappannamento",
+    "Desembaciamento",
+    "Ontwasemen"
+  ],
+  "Temperatura interior": [
+    "Innentemperatur",
+    "Température intérieure",
+    "Temperatura interna",
+    "Temperatura interior",
+    "Binnentemperatuur"
+  ],
+  "Temperatura objetivo": [
+    "Solltemperatur",
+    "Température cible",
+    "Temperatura obiettivo",
+    "Temperatura alvo",
+    "Doeltemperatuur"
+  ],
+  "Volante calefactable": [
+    "Lenkradheizung",
+    "Volant chauffant",
+    "Volante riscaldato",
+    "Volante aquecido",
+    "Stuurverwarming"
+  ],
+  "Calentar": [
+    "Heizen",
+    "Chauffer",
+    "Riscalda",
+    "Aquecer",
+    "Verwarmen"
+  ],
+  "Enfriar": [
+    "Kühlen",
+    "Refroidir",
+    "Raffredda",
+    "Arrefecer",
+    "Koelen"
+  ],
+  "Apagar": [
+    "Ausschalten",
+    "Éteindre",
+    "Spegni",
+    "Desligar",
+    "Uitschakelen"
+  ],
+  "Luces delanteras": [
+    "Scheinwerfer",
+    "Phares",
+    "Fari anteriori",
+    "Faróis",
+    "Koplampen"
+  ],
+  "Luces traseras": [
+    "Rückleuchten",
+    "Feux arrière",
+    "Luci posteriori",
+    "Luzes traseiras",
+    "Achterlichten"
+  ],
+  "Puerto de carga": [
+    "Ladeanschluss",
+    "Port de recharge",
+    "Porta di ricarica",
+    "Porta de carregamento",
+    "Laadpoort"
+  ],
+  "Cierre centralizado": [
+    "Zentralverriegelung",
+    "Verrouillage centralisé",
+    "Chiusura centralizzata",
+    "Fecho centralizado",
+    "Centrale vergrendeling"
+  ],
+  "Calefacción": [
+    "Heizung",
+    "Chauffage",
+    "Riscaldamento",
+    "Aquecimento",
+    "Verwarming"
+  ],
+  "Ventilación": [
+    "Belüftung",
+    "Ventilation",
+    "Ventilazione",
+    "Ventilação",
+    "Ventilatie"
+  ],
+  "Espera a que el otro modo esté apagado.": [
+    "Warte, bis der andere Modus ausgeschaltet ist.",
+    "Attendez que l’autre mode soit désactivé.",
+    "Attendi che l’altra modalità sia disattivata.",
+    "Aguarde até o outro modo estar desligado.",
+    "Wacht tot de andere modus uitgeschakeld is."
+  ]
+})){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
