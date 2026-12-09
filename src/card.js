@@ -61,9 +61,16 @@ export class VEBuilderCard extends HTMLElement {
     this._cabinModes??=new Map();this._cabinPending??=new Set();
     const key=heat+'|'+cool;if(this._cabinPending.has(key))return;
     const active=id=>{const v=String(this.state[id]?.state??'unknown').toLowerCase();return !['off','none','0','unknown','unavailable',''].includes(v);};
+    const cfg=this.config.blocks.find(b=>Object.values(b.cabin_climate??{}).includes(heat||cool))?.cabin_climate??{};
+    const t=this.state[cfg.temperature_entity],cl=this.state[cfg.climate_entity],temp=number(t?.attributes?.current_temperature??t?.state??cl?.attributes?.current_temperature);
+    const low=number(cfg.heat_below)??15,high=Math.max(low,number(cfg.cool_above)??23);
     let id=active(heat)?heat:active(cool)?cool:this._cabinModes.get(key);
-    if(!id){const cfg=this.config.blocks.find(b=>Object.values(b.cabin_climate??{}).includes(heat||cool))?.cabin_climate??{};const t=this.state[cfg.temperature_entity],cl=this.state[cfg.climate_entity];const temp=number(t?.attributes?.current_temperature??t?.state??cl?.attributes?.current_temperature);id=temp!==null&&temp>23?cool||heat:heat||cool;}
-    if(changeMode){if(!heat||!cool){this.openCabinSeat(heat,cool);return;}this._cabinModes.set(key,id===heat?cool:heat);if(!active(id))return;this.openCabinSeat(heat,cool);return;}
+    if(!active(heat)&&!active(cool)&&!this._cabinManual?.has(key)&&cfg.mode_selection!=='manual'){
+      if(temp!==null&&temp<low)id=heat||cool;
+      else if(temp!==null&&temp>high)id=cool||heat;
+    }
+    id=id||heat||cool;
+    if(changeMode){if(!heat||!cool){this.openCabinSeat(heat,cool);return;}this._cabinModes.set(key,id===heat?cool:heat);this._cabinManual??=new Set();this._cabinManual.add(key);if(!active(id))return;this.openCabinSeat(heat,cool);return;}
     if(!id)return;this._cabinModes.set(key,id);
     const st=this.state[id],domain=id.split('.')[0];if(!st||['unknown','unavailable'].includes(st.state))return;
     const options=domain==='select'?st.attributes?.options:domain==='switch'?['off','on']:null;
@@ -176,7 +183,7 @@ export class VEBuilderCard extends HTMLElement {
       const h=levelFor(heat),c=levelFor(cool),color=h>0?'#ef4444':c>0?'#38bdf8':'#89939d',level=Math.max(h||0,c||0),entity=h>0?heat:c>0?cool:heat||cool;
       const label=[heat,cool].filter(Boolean).map(id=>(this.state[id]?.attributes?.friendly_name||id)+': '+(this.state[id]?.state??'unknown')).join(' / ');
       return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}"><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}</g>`;
-    }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-entity="${escape(id)}" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="151" cy="128" r="10" fill="#303941" stroke="${color}" stroke-width="2"/><path d="M142 128 H160 M151 128 V137" stroke="${color}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${146+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
+    }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-cabin-heat="${escape(id)}" data-cabin-cool="" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="151" cy="128" r="10" fill="#303941" stroke="${color}" stroke-width="2"/><path d="M142 128 H160 M151 128 V137" stroke="${color}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${146+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
     const climateState=this.state[climate.climate_entity],temperatureState=this.state[climate.temperature_entity];
     const current=number(temperatureState?.attributes?.current_temperature??temperatureState?.state??climateState?.attributes?.current_temperature),target=number(climateState?.attributes?.temperature);
     const unitTemp=temperatureState?.attributes?.unit_of_measurement||this._hass?.config?.unit_system?.temperature||'°C';
