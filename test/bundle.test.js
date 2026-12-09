@@ -322,3 +322,19 @@ test('daily energy renders a full stacked bar and total above the legend',()=>{
 test('stacked energy segments reset inherited span margin',()=>{
  assert.match(chargingSourceStyles,/\.source-stack-fill\{[^}]*margin:0/);
 });
+
+test('cabin seat controls cycle numeric levels and block conflicting modes',async()=>{
+ const registry=new Map();class Element{attachShadow(){this.shadowRoot={innerHTML:'',querySelectorAll:()=>[]};}}
+ vm.runInNewContext(readFileSync('dist/ve-builder-card.js','utf8'),{HTMLElement:Element,customElements:{get:k=>registry.get(k),define:(k,v)=>registry.set(k,v)},window:{},console:{info(){}},structuredClone});
+ const Card=registry.get('ve-builder-card'),card=new Card(),calls=[];
+ const heat='number.seat_heat',cool='switch.seat_cool';
+ card.setConfig({blocks:[{id:'map',type:'tyres',cabin_climate:{driver_heating_entity:heat,driver_ventilation_entity:cool,mode_selection:'manual'}}]});
+ const states={[heat]:{state:'0',attributes:{min:0,max:3,step:1}},[cool]:{state:'off',attributes:{}}};
+ card.hass={language:'en',states,callService:async(...args)=>calls.push(args)};
+ await card.cycleCabinSeat(heat,cool);
+ assert.equal(calls.length,1);assert.equal(calls[0][0],'number');assert.equal(calls[0][1],'set_value');assert.equal(calls[0][2].value,1);
+ states[heat].state='3';await card.cycleCabinSeat(heat,cool);
+ assert.equal(calls[1][2].value,0);
+ states[heat].state='1';states[cool].state='on';await card.cycleCabinSeat(heat,cool);
+ assert.equal(calls.length,2);
+});
