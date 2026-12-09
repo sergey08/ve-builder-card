@@ -57,6 +57,21 @@ export class VEBuilderCard extends HTMLElement {
   getCardSize(){return Math.max(2,(this.config?.blocks.length??1)*2);}
   getGridOptions(){return {columns:12,rows:'auto'};}
   get state(){return this._hass?.states??{};}
+  async cycleCabinSeat(heat,cool,changeMode=false){
+    this._cabinModes??=new Map();this._cabinPending??=new Set();
+    const key=heat+'|'+cool;if(this._cabinPending.has(key))return;
+    const active=id=>{const v=String(this.state[id]?.state??'unknown').toLowerCase();return !['off','none','0','unknown','unavailable',''].includes(v);};
+    let id=active(heat)?heat:active(cool)?cool:this._cabinModes.get(key);
+    if(!id){const cfg=this.config.blocks.find(b=>Object.values(b.cabin_climate??{}).includes(heat||cool))?.cabin_climate??{};const t=this.state[cfg.temperature_entity],cl=this.state[cfg.climate_entity];const temp=number(t?.attributes?.current_temperature??t?.state??cl?.attributes?.current_temperature);id=temp!==null&&temp>23?cool||heat:heat||cool;}
+    if(changeMode){if(!heat||!cool){this.openCabinSeat(heat,cool);return;}this._cabinModes.set(key,id===heat?cool:heat);if(!active(id))return;this.openCabinSeat(heat,cool);return;}
+    if(!id)return;this._cabinModes.set(key,id);
+    const st=this.state[id],domain=id.split('.')[0];if(!st||['unknown','unavailable'].includes(st.state))return;
+    const options=domain==='select'?st.attributes?.options:domain==='switch'?['off','on']:null;
+    if(!Array.isArray(options)||!options.length){this.moreInfo(id);return;}
+    const index=options.indexOf(st.state);if(index<0){this.moreInfo(id);return;}
+    const next=options[(index+1)%options.length];this._cabinPending.add(key);
+    try{await this._hass.callService(domain,domain==='select'?'select_option':next==='on'?'turn_on':'turn_off',domain==='select'?{entity_id:id,option:next}:{entity_id:id});}catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}finally{this._cabinPending.delete(key);}
+  }
   openCabinSeat(heat,cool){
     const dialog=document.createElement('dialog');
     dialog.style.cssText='background:var(--card-background-color,#202124);color:var(--primary-text-color,#fff);border:1px solid var(--divider-color,#555);border-radius:16px;padding:20px;max-width:90vw;min-width:240px';
@@ -160,7 +175,7 @@ export class VEBuilderCard extends HTMLElement {
       if(!heat&&!cool)return '';
       const h=levelFor(heat),c=levelFor(cool),color=h>0?'#ef4444':c>0?'#38bdf8':'#89939d',level=Math.max(h||0,c||0),entity=h>0?heat:c>0?cool:heat||cool;
       const label=[heat,cool].filter(Boolean).map(id=>(this.state[id]?.attributes?.friendly_name||id)+': '+(this.state[id]?.state??'unknown')).join(' / ');
-      return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}"><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}${level>0?`<text x="${x+11}" y="${y+16}" fill="${color}" font-size="8" text-anchor="middle">${level}</text>`:''}</g>`;
+      return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}"><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}</g>`;
     }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-entity="${escape(id)}" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="151" cy="128" r="10" fill="#303941" stroke="${color}" stroke-width="2"/><path d="M142 128 H160 M151 128 V137" stroke="${color}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${146+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
     const climateState=this.state[climate.climate_entity],temperatureState=this.state[climate.temperature_entity];
     const current=number(temperatureState?.attributes?.current_temperature??temperatureState?.state??climateState?.attributes?.current_temperature),target=number(climateState?.attributes?.temperature);
@@ -301,7 +316,14 @@ export class VEBuilderCard extends HTMLElement {
     this.shadowRoot.querySelectorAll('[data-field]').forEach(el=>el.addEventListener('click',()=>this.activate(fields.find(f=>f.id===el.dataset.field))));
     const statuses=this.config.blocks.flatMap(b=>b.vehicle_status??[]);
     this.shadowRoot.querySelectorAll('[data-vehicle-status]').forEach(el=>el.addEventListener('click',()=>{const item=statuses.find(item=>item.id===el.dataset.vehicleStatus);if(item?.entity&&this.state[item.entity])this.moreInfo(item.entity);}));
-    this.shadowRoot.querySelectorAll('[data-cabin-heat]').forEach(el=>{const open=()=>this.openCabinSeat(el.dataset.cabinHeat,el.dataset.cabinCool);el.addEventListener('click',open);el.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();open();}});});
+    this.shadowRoot.querySelectorAll('[data-cabin-heat]').forEach(el=>{
+      const heat=el.dataset.cabinHeat,cool=el.dataset.cabinCool;let started=0;
+      el.addEventListener('pointerdown',()=>{started=Date.now();});
+      el.addEventListener('pointercancel',()=>{started=0;});
+      el.addEventListener('click',()=>{const long=started>0&&Date.now()-started>=600;started=0;this.cycleCabinSeat(heat,cool,long);});
+      el.addEventListener('contextmenu',event=>event.preventDefault());
+      el.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();this.cycleCabinSeat(heat,cool,event.shiftKey);}else if(event.key==='ContextMenu'){event.preventDefault();this.openCabinSeat(heat,cool);}});
+    });
     this.shadowRoot.querySelectorAll('[data-entity]').forEach(el=>{const open=()=>this.moreInfo(el.dataset.entity);el.addEventListener('click',open);if(el.localName!=='button')el.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();open();}});});
     this.shadowRoot.querySelectorAll('[data-limit]').forEach(el=>{el.addEventListener('input',()=>{this._editingSlider=true;const f=fields.find(f=>f.id===el.dataset.limit);[...this.shadowRoot.querySelectorAll('[data-limit-label]')].find(label=>label.dataset.limitLabel===el.dataset.limit).textContent=`${format(el.value,f.decimals,this.lang)} ${f.unit??this.state[f.entity]?.attributes.unit_of_measurement??''}`;});el.addEventListener('change',async()=>{const f=fields.find(f=>f.id===el.dataset.limit);try{await this._hass.callService(f.entity.startsWith('number.')?'number':'input_number','set_value',{entity_id:f.entity,value:Number(el.value)});this.feedback=this.t('Límite enviado.');}catch{this.feedback=this.t('No se pudo guardar el límite.');}finally{this._editingSlider=false;this._dirty=true;this.render();}});el.addEventListener('blur',()=>{if(this._editingSlider){this._editingSlider=false;this.render();}});});
     this._mapHosts=[...this.shadowRoot.querySelectorAll('[data-map]')];
