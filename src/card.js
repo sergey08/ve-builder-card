@@ -84,13 +84,21 @@ export class VEBuilderCard extends HTMLElement {
       }
       this._cabinModes.set(key,nextMode);this._cabinManual??=new Set();this._cabinManual.add(key);return;
     }
-    if(!id)return;this._cabinModes.set(key,id);
+    if(!id)return;
+    const opposite=id===heat?cool:heat;
+    if(opposite&&!this.cabinIsOff(opposite)){this.feedback=this.t('Espera a que el otro modo esté apagado.');this._dirty=true;this.render();return;}
+    if(this._cabinManual?.has(key)&&this._cabinModes.get(key)!==id&&active(id)){this.feedback=this.t('Espera a que el otro modo esté apagado.');this._dirty=true;this.render();return;}
+    this._cabinModes.set(key,id);
     const st=this.state[id],domain=id.split('.')[0];if(!st||['unknown','unavailable'].includes(st.state))return;
     const options=domain==='select'?st.attributes?.options:domain==='switch'?['off','on']:null;
     if(!Array.isArray(options)||!options.length){this.moreInfo(id);return;}
     const index=options.indexOf(st.state);if(index<0){this.moreInfo(id);return;}
     const next=options[(index+1)%options.length];this._cabinPending.add(key);
     try{await this._hass.callService(domain,domain==='select'?'select_option':next==='on'?'turn_on':'turn_off',domain==='select'?{entity_id:id,option:next}:{entity_id:id});}catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}finally{this._cabinPending.delete(key);}
+  }
+  cabinIsOff(id){
+    if(!id)return true;
+    const st=this.state[id];return !!st&&['off','none','0'].includes(String(st.state).toLowerCase());
   }
   openCabinSeat(heat,cool){
     const dialog=document.createElement('dialog');
@@ -109,7 +117,7 @@ export class VEBuilderCard extends HTMLElement {
         const button=document.createElement('button');button.textContent=String(option);button.style.cssText='padding:10px;border-radius:8px;border:1px solid '+color+';background:transparent;color:inherit';
         button.setAttribute('aria-pressed',String(st?.state===option));if(st?.state===option)button.style.background=color+'44';
         button.disabled=!st||['unknown','unavailable'].includes(st.state);
-        button.onclick=async()=>{const buttons=[...dialog.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{await this._hass.callService(domain,domain==='select'?'select_option':option==='on'?'turn_on':'turn_off',domain==='select'?{entity_id:id,option}:{entity_id:id});dialog.close();}catch{status.textContent=this.t('No se pudo enviar la orden.');buttons.forEach(b=>b.disabled=false);}};
+        button.onclick=async()=>{const opposite=id===heat?cool:heat;if(!['off','none','0'].includes(String(option).toLowerCase())&&!this.cabinIsOff(opposite)){status.textContent=this.t('Espera a que el otro modo esté apagado.');return;}const buttons=[...dialog.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{await this._hass.callService(domain,domain==='select'?'select_option':option==='on'?'turn_on':'turn_off',domain==='select'?{entity_id:id,option}:{entity_id:id});dialog.close();}catch{status.textContent=this.t('No se pudo enviar la orden.');buttons.forEach(b=>b.disabled=false);}};
         row.append(button);
       }
     }
