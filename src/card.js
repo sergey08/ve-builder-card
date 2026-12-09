@@ -62,7 +62,10 @@ export class VEBuilderCard extends HTMLElement {
     const key=heat+'|'+cool;if(this._cabinPending.has(key))return;
     const active=id=>{const v=String(this.state[id]?.state??'unknown').toLowerCase();return !['off','none','0','unknown','unavailable',''].includes(v);};
     const cfg=this.config.blocks.find(b=>Object.values(b.cabin_climate??{}).includes(heat||cool))?.cabin_climate??{};
-    const t=this.state[cfg.temperature_entity],cl=this.state[cfg.climate_entity],temp=number(t?.attributes?.current_temperature??t?.state??cl?.attributes?.current_temperature);
+    const t=this.state[cfg.temperature_entity],cl=this.state[cfg.climate_entity];
+    const rawTemp=number(t?.attributes?.current_temperature??t?.state)??number(cl?.attributes?.current_temperature);
+    const tempUnit=t?.attributes?.unit_of_measurement||this._hass?.config?.unit_system?.temperature||'°C';
+    const temp=rawTemp===null?null:tempUnit==='°F'?(rawTemp-32)*5/9:rawTemp;
     const low=number(cfg.heat_below)??15,high=Math.max(low,number(cfg.cool_above)??23);
     let id=active(heat)?heat:active(cool)?cool:this._cabinModes.get(key);
     if(!active(heat)&&!active(cool)&&!this._cabinManual?.has(key)&&cfg.mode_selection!=='manual'){
@@ -195,7 +198,7 @@ export class VEBuilderCard extends HTMLElement {
       compact:'M128 90 Q128 43 180 43 Q232 43 232 90 L234 270 Q234 320 180 320 Q126 320 126 270Z'
     };
     const bodyPath=bodyProfiles[bodyStyle]||bodyProfiles.suv;
-    const modernBody=bodyStyle!=='classic'&&(bodyStyle!=='auto'||Object.values(climate).some(Boolean));
+    const modernBody=bodyStyle!=='classic'&&(bodyStyle!=='auto'||Object.entries(climate).some(([key,value])=>key.endsWith('_entity')&&Boolean(value)));
 
     const levelFor=entity=>{
       const st=this.state[entity],v=String(st?.state??'unknown').toLowerCase();
@@ -224,7 +227,7 @@ export class VEBuilderCard extends HTMLElement {
     const current=number(temperatureState?.attributes?.current_temperature??temperatureState?.state??climateState?.attributes?.current_temperature),target=number(climateState?.attributes?.temperature);
     const unitTemp=temperatureState?.attributes?.unit_of_measurement||this._hass?.config?.unit_system?.temperature||'°C';
     const climateButtons=[['maximum_heating_entity','mdi:fire','Calentar'],['maximum_cooling_entity','mdi:snowflake','Enfriar'],['climate_entity','mdi:power','Apagar'],['defrost_entity','mdi:car-defrost-front','Desempañado']];
-    const cabinPanel=Object.values(climate).some(Boolean)?`<div class="cabin-climate" style="padding:8px 12px;text-align:center"><div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap">${current!==null?`<span>${this.t('Temperatura interior')}: ${escape(format(current,1,this.lang))} ${escape(unitTemp)}</span>`:''}${target!==null?`<span>${this.t('Temperatura objetivo')}: <button type="button" data-cabin-temp="-1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="−" ${target<=Number(climateState.attributes.min_temp)?'disabled':''}>−</button> ${escape(format(target,1,this.lang))} ${escape(unitTemp)} <button type="button" data-cabin-temp="1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="+" ${target>=Number(climateState.attributes.max_temp)?'disabled':''}>+</button></span>`:''}</div><div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px">${climateButtons.filter(([key])=>climate[key]).map(([key,icon,label])=>{const entity=climate[key],value=this.state[entity]?.state;return `<button type="button" data-cabin-action="${escape(key)}" data-cabin-target="${escape(entity)}" style="display:inline-flex;align-items:center;gap:4px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color)" aria-label="${escape(this.t(label))}"><ha-icon icon="${icon}"></ha-icon>${escape(this.t(label))}${value&&!['unknown','unavailable'].includes(value)?` · ${escape(value)}`:''}</button>`;}).join('')}</div></div>`:'';
+    const cabinPanel=Object.entries(climate).some(([key,value])=>key.endsWith('_entity')&&Boolean(value))?`<div class="cabin-climate" style="padding:8px 12px;text-align:center"><div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap">${current!==null?`<span>${this.t('Temperatura interior')}: ${escape(format(current,1,this.lang))} ${escape(unitTemp)}</span>`:''}${target!==null?`<span>${this.t('Temperatura objetivo')}: <button type="button" data-cabin-temp="-1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="−" ${target<=Number(climateState.attributes.min_temp)?'disabled':''}>−</button> ${escape(format(target,1,this.lang))} ${escape(unitTemp)} <button type="button" data-cabin-temp="1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="+" ${target>=Number(climateState.attributes.max_temp)?'disabled':''}>+</button></span>`:''}</div><div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px">${climateButtons.filter(([key])=>climate[key]).map(([key,icon,label])=>{const entity=climate[key],value=this.state[entity]?.state;return `<button type="button" data-cabin-action="${escape(key)}" data-cabin-target="${escape(entity)}" style="display:inline-flex;align-items:center;gap:4px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color)" aria-label="${escape(this.t(label))}"><ha-icon icon="${icon}"></ha-icon>${escape(this.t(label))}${value&&!['unknown','unavailable'].includes(value)?` · ${escape(value)}`:''}</button>`;}).join('')}</div></div>`:'';
     const bodyStatus=(key,label,path,onStates,color)=>{
       const id=climate[key];if(!id)return '';
       const state=String(this.state[id]?.state??'unknown').toLowerCase();
@@ -385,10 +388,10 @@ export class VEBuilderCard extends HTMLElement {
     }));
     this.shadowRoot.querySelectorAll('[data-cabin-action]').forEach(el=>el.addEventListener('click',async()=>{
       const id=el.dataset.cabinTarget,key=el.dataset.cabinAction,domain=id.split('.')[0],st=this.state[id];
-      if(!st||st.state==='unavailable')return;
+      if(!st||st.state==='unavailable'||(domain==='switch'&&st.state==='unknown'))return;
       let service;
       if(domain==='climate'&&key==='climate_entity')service='turn_off';
-      else if(domain==='switch')service=key==='defrost_entity'&&st.state==='on'?'turn_off':'turn_on';
+      else if(domain==='switch')service=key==='climate_entity'||(key==='defrost_entity'&&st.state==='on')?'turn_off':'turn_on';
       else if(domain==='button')service='press';
       else{this.moreInfo(id);return;}
       if(this._cabinActionPending)return;
