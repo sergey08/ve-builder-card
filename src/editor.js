@@ -388,7 +388,22 @@ export class VEBuilderEditor extends HTMLElement {
         this.form(box,{open_value:'on',closed_value:'off',...block.body_parts[key]},[entity('entity'),text('name'),text('open_value'),text('closed_value')],patch=>{block.body_parts[key]={open_value:'on',closed_value:'off',...block.body_parts[key],...patch};this.emit();});
       }
       const appearance=this.panel(panel,block.id+'-vehicle-appearance','Carrocería');
-      this.form(appearance,{vehicle_body_style:'auto',...block},[select('vehicle_body_style',{auto:'Automática',classic:'Clásica',suv:'SUV / Crossover',sedan:'Berlina',compact:'Compacto'})],patch=>{Object.assign(block,patch);this.emit();});
+      const profiles=[['auto','Automática',52,124],['classic','Clásica',52,124],['suv','SUV / Crossover',65,130],['sedan','Berlina',55,140],['compact','Compacto',58,112]];
+      const gallery=document.createElement('div');gallery.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:8px 0';
+      for(const [id,label,w,h] of profiles){
+        const button=document.createElement('button');button.type='button';button.setAttribute('aria-pressed',String((block.vehicle_body_style||'auto')===id));
+        button.style.cssText='display:grid;justify-items:center;gap:4px;padding:8px;border:1px solid var(--divider-color);border-radius:10px;background:var(--card-background-color);color:var(--primary-text-color);cursor:pointer';
+        if((block.vehicle_body_style||'auto')===id)button.style.border='2px solid var(--primary-color)';
+        const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 120 160');svg.setAttribute('width','76');svg.setAttribute('height','100');svg.setAttribute('aria-hidden','true');
+        const rect=(x,y,width,height,rx,fill)=>{const el=document.createElementNS(ns,'rect');for(const [k,v] of Object.entries({x,y,width,height,rx,fill}))el.setAttribute(k,String(v));svg.append(el);};
+        for(const side of [-1,1])for(const axle of [-1,1])rect(60+side*w/2-5,80+axle*h*.29-11,10,22,4,'#343a43');
+        rect(60-w/2,80-h/2,w,h,22,id==='classic'?'#697580':'#aab5bf');rect(60-w*.35,80-h*.27,w*.7,h*.15,6,'#263641');rect(60-w*.3,80-h*.09,w*.6,h*.37,6,'#34434e');
+        for(const side of [-1,1])for(const j of [0,1])rect(60+side*w*.16-6,80-h*.06+j*h*.17,12,h*.13,4,'#83919d');
+        rect(60-w*.3,80+h*.32,w*.6,5,2,'#64748b');
+        const name=document.createElement('span');name.textContent=this.t(label);button.append(svg,name);gallery.append(button);
+        button.addEventListener('click',()=>{block.vehicle_body_style=id;for(const child of gallery.children){child.setAttribute('aria-pressed',String(child===button));child.style.border=child===button?'2px solid var(--primary-color)':'1px solid var(--divider-color)';}this.emit();});
+      }
+      appearance.append(gallery);
       const cabin=this.panel(panel,block.id+'-cabin-climate','Climatización');
       const cabinLabels={headlights_entity:'Luces delanteras',rear_lights_entity:'Luces traseras',charge_port_entity:'Puerto de carga',lock_entity:'Cierre centralizado',climate_entity:'Climatizador',maximum_heating_entity:'Calefacción máxima',maximum_cooling_entity:'Refrigeración máxima',defrost_entity:'Desempañado',temperature_entity:'Temperatura interior',steering_entity:'Volante calefactable',driver_heating_entity:'Calefacción asiento conductor',driver_ventilation_entity:'Ventilación asiento conductor',passenger_heating_entity:'Calefacción asiento acompañante',passenger_ventilation_entity:'Ventilación asiento acompañante',rear_left_heating_entity:'Calefacción asiento trasero izquierdo',rear_right_heating_entity:'Calefacción asiento trasero derecho',rear_left_ventilation_entity:'Ventilación asiento trasero izquierdo',rear_right_ventilation_entity:'Ventilación asiento trasero derecho'};
       const cabinDomains={headlights_entity:['light','switch','binary_sensor','sensor'],rear_lights_entity:['light','switch','binary_sensor','sensor'],charge_port_entity:['cover','binary_sensor','sensor','switch'],lock_entity:['lock','binary_sensor','sensor'],climate_entity:['climate','switch'],maximum_heating_entity:['switch','button'],maximum_cooling_entity:['switch','button'],defrost_entity:['switch','button'],temperature_entity:['sensor','climate']};
