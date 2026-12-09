@@ -202,14 +202,16 @@ export class VEBuilderCard extends HTMLElement {
       if(Array.isArray(options)){const active=options.filter(o=>!['off','none','0'].includes(String(o).toLowerCase()));const index=active.indexOf(st.state);if(index>=0)return index+1;}
       return null;
     };
-    const seats=[['driver',151,151],['passenger',209,151],['rear_left',151,218],['rear_right',209,218]];
+    const rightHandDrive=block.vehicle_steering_side==='right';
+    const steeringX=rightHandDrive?209:151;
+    const seats=[['driver',steeringX,151],['passenger',360-steeringX,151],['rear_left',151,218],['rear_right',209,218]];
     const cabinSvg=seats.map(([key,x,y])=>{
       const heat=climate[key+'_heating_entity'],cool=climate[key+'_ventilation_entity'];
       if(!heat&&!cool)return '';
       const h=levelFor(heat),c=levelFor(cool),color=h>0?'#ef4444':c>0?'#38bdf8':'#89939d',level=Math.max(h||0,c||0),entity=h>0?heat:c>0?cool:heat||cool;
       const label=[heat,cool].filter(Boolean).map(id=>(this.state[id]?.attributes?.friendly_name||id)+': '+(this.state[id]?.state??'unknown')).join(' / ');
       return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}"><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}</g>`;
-    }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-cabin-heat="${escape(id)}" data-cabin-cool="" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="151" cy="128" r="10" fill="#303941" stroke="${color}" stroke-width="2"/><path d="M142 128 H160 M151 128 V137" stroke="${color}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${146+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
+    }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-cabin-heat="${escape(id)}" data-cabin-cool="" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="${steeringX}" cy="128" r="10" fill="#303941" stroke="${color}" stroke-width="2"/><path d="M${steeringX-9} 128 H${steeringX+9} M${steeringX} 128 V137" stroke="${color}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${steeringX-5+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
     const climateState=this.state[climate.climate_entity],temperatureState=this.state[climate.temperature_entity];
     const current=number(temperatureState?.attributes?.current_temperature??temperatureState?.state??climateState?.attributes?.current_temperature),target=number(climateState?.attributes?.temperature);
     const unitTemp=temperatureState?.attributes?.unit_of_measurement||this._hass?.config?.unit_system?.temperature||'°C';
@@ -222,9 +224,10 @@ export class VEBuilderCard extends HTMLElement {
       const active=onStates.includes(state);
       return `<g role="button" tabindex="0" data-entity="${escape(id)}" aria-label="${escape(this.t(label)+': '+state)}"><title>${escape(this.t(label)+': '+state)}</title><path d="${path}" fill="none" stroke="transparent" stroke-width="16"/><path d="${path}" fill="none" stroke="${unknown?'#eab308':active?color:'#64748b'}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${unknown?'3 3':'none'}"/></g>`;
     };
+    const chargePortPaths={rear_right:'M232 245 L232 258',rear_left:'M128 245 L128 258',front_right:'M232 92 L232 105',front_left:'M128 92 L128 105',front_center:'M173 38 H187',rear_center:'M173 327 H187'};
     const bodyStatuses=bodyStatus('headlights_entity','Luces delanteras','M138 61 Q147 49 159 48 M201 48 Q213 49 222 61',['on'],'#fef3c7')+
       bodyStatus('rear_lights_entity','Luces traseras','M138 304 Q180 322 222 304',['on'],'#ef4444')+
-      bodyStatus('charge_port_entity','Puerto de carga','M232 245 L232 258',['on','open'],'#38bdf8')+
+      bodyStatus('charge_port_entity','Puerto de carga',chargePortPaths[block.vehicle_charge_port_position]||chargePortPaths.rear_right,['on','open'],'#38bdf8')+
       bodyStatus('lock_entity','Cierre centralizado','M175 207 h10 v8 h-10 z M177 207 v-4 a3 3 0 0 1 6 0 v4',['locked'],'#22c55e');
     const gear=block.gear_entity?stateText(this.state[block.gear_entity],{},this.lang):'';
     const gearSvg=block.gear_entity?`<g class="gear-position" role="button" tabindex="0" data-entity="${escape(block.gear_entity)}" aria-label="${escape(this.t('Marcha')+': '+gear)}"><text x="180" y="164" class="unit">${escape(this.label(block.gear_name)||this.t('Marcha'))}</text><text x="180" y="195" class="gear-value">${escape(gear)}</text></g>`:'';
