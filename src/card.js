@@ -178,7 +178,8 @@ export class VEBuilderCard extends HTMLElement {
     const climate=block.cabin_climate||{};
     const bodyStyle=block.vehicle_body_style||'auto';
     const paintColors={silver:['#46515c','#a7b3bf','#e0e5e9','#8795a3','#c5cfd7','#45515d'],white:['#89939d','#dce2e7','#ffffff','#b8c2ca','#f5f7fa','#89939d'],black:['#111827','#374151','#697580','#202830','#475569','#111827'],blue:['#17365b','#326da5','#82b5df','#245587','#508cc2','#17365b'],red:['#651c25','#ad3541','#ef8b91','#932d39','#d75b65','#651c25']};
-    const paint=paintColors[block.vehicle_body_color]||paintColors.silver;
+    const custom=block.vehicle_body_color;
+    const paint=typeof custom==='string'&&/^#[0-9a-f]{6}$/i.test(custom)?[-.45,.05,.55,-.15,.35,-.48].map(amount=>'#'+[1,3,5].map(i=>{const c=parseInt(custom.slice(i,i+2),16);return Math.round(amount<0?c*(1+amount):c+(255-c)*amount).toString(16).padStart(2,'0');}).join('')):paintColors[custom]||paintColors.silver;
 
     const bodyProfiles={
       suv:'M126 88 Q126 35 180 35 Q234 35 234 88 L234 276 Q234 330 180 330 Q126 330 126 276Z',
