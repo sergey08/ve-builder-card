@@ -60,7 +60,7 @@ export class VEBuilderCard extends HTMLElement {
   async cycleCabinSeat(heat,cool,changeMode=false){
     this._cabinModes??=new Map();this._cabinPending??=new Set();
     const key=heat+'|'+cool;if(this._cabinPending.has(key))return;
-    const active=id=>{const v=String(this.state[id]?.state??'unknown').toLowerCase();return !['off','none','0','unknown','unavailable',''].includes(v);};
+    const active=id=>{const v=String(this.state[id]?.state??'unknown').toLowerCase();return !['off','none','0','unknown','unavailable',''].includes(v)&&!(id.startsWith('number.')&&Number(v)===0);};
     const cfg=this.config.blocks.find(b=>Object.values(b.cabin_climate??{}).includes(heat||cool))?.cabin_climate??{};
     const t=this.state[cfg.temperature_entity],cl=this.state[cfg.climate_entity];
     const rawTemp=number(t?.attributes?.current_temperature??t?.state)??number(cl?.attributes?.current_temperature);
@@ -79,9 +79,9 @@ export class VEBuilderCard extends HTMLElement {
       if(active(id)){
         const st=this.state[id],domain=id.split('.')[0];
         const off=domain==='select'?st.attributes?.options?.find(o=>['off','none','0'].includes(String(o).toLowerCase())):null;
-        if(domain!=='switch'&&(domain!=='select'||off==null)){this.openCabinSeat(heat,cool);return;}
+        if(domain!=='switch'&&!(domain==='number'&&Number(st.attributes?.min)===0)&&(domain!=='select'||off==null)){this.openCabinSeat(heat,cool);return;}
         this._cabinPending.add(key);
-        try{await this._hass.callService(domain,domain==='select'?'select_option':'turn_off',domain==='select'?{entity_id:id,option:off}:{entity_id:id});}
+        try{await this._hass.callService(domain,domain==='select'?'select_option':domain==='number'?'set_value':'turn_off',domain==='select'?{entity_id:id,option:off}:domain==='number'?{entity_id:id,value:0}:{entity_id:id});}
         catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();return;}
         finally{this._cabinPending.delete(key);}
       }
@@ -93,6 +93,14 @@ export class VEBuilderCard extends HTMLElement {
     if(this._cabinManual?.has(key)&&this._cabinModes.get(key)!==id&&active(id)){this.feedback=this.t('Espera a que el otro modo esté apagado.');this._dirty=true;this.render();return;}
     this._cabinModes.set(key,id);
     const st=this.state[id],domain=id.split('.')[0];if(!st||['unknown','unavailable'].includes(st.state))return;
+    if(domain==='number'){
+      const value=Number(st.state),min=Number(st.attributes?.min),max=Number(st.attributes?.max),step=Number(st.attributes?.step);
+      if(![value,min,max,step].every(Number.isFinite)||min!==0||step<=0||max<step||value<min||value>max){this.moreInfo(id);return;}
+      const next=value+step>max+1e-8?0:Number((value+step).toFixed(6));
+      this._cabinPending.add(key);
+      try{await this._hass.callService('number','set_value',{entity_id:id,value:next});}catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}finally{this._cabinPending.delete(key);}
+      return;
+    }
     const options=domain==='select'?st.attributes?.options:domain==='switch'?['off','on']:null;
     if(!Array.isArray(options)||!options.length){this.moreInfo(id);return;}
     const index=options.indexOf(st.state);if(index<0){this.moreInfo(id);return;}
@@ -101,7 +109,7 @@ export class VEBuilderCard extends HTMLElement {
   }
   cabinIsOff(id){
     if(!id)return true;
-    const st=this.state[id];return !!st&&['off','none','0'].includes(String(st.state).toLowerCase());
+    const st=this.state[id];return !!st&&(['off','none','0'].includes(String(st.state).toLowerCase())||(id.startsWith('number.')&&String(st.state).trim()!==''&&Number(st.state)===0));
   }
   openCabinSeat(heat,cool){
     const dialog=document.createElement('dialog');
