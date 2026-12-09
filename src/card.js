@@ -118,12 +118,27 @@ export class VEBuilderCard extends HTMLElement {
       return `<g class="body-part state-${status}" role="button" tabindex="0" data-entity="${escape(f.entity)}" aria-label="${escape(label+': '+text)}"><title>${escape(label+': '+text)}</title>${shape}</g>`;
     }).join('');
     const climate=block.cabin_climate||{};
-    const cabinControls=[['steering_entity',143,139,'mdi:steering'],['driver_heating_entity',143,158,'mdi:car-seat-heater'],['driver_ventilation_entity',163,158,'mdi:car-seat-cooler'],['passenger_heating_entity',197,158,'mdi:car-seat-heater'],['passenger_ventilation_entity',217,158,'mdi:car-seat-cooler'],['rear_left_heating_entity',150,219,'mdi:car-seat-heater'],['rear_right_heating_entity',210,219,'mdi:car-seat-heater']];
-    const cabinSvg=cabinControls.filter(([key])=>climate[key]).map(([key,x,y,icon])=>{
-      const entity=climate[key],state=this.state[entity],value=String(state?.state??'unknown'),known=!['unknown','unavailable',''].includes(value.toLowerCase()),active=known&&!['off','0','none'].includes(value.toLowerCase()),color=active?(key.includes('ventilation')?'#38bdf8':'#ef4444'):'var(--secondary-text-color)';
-      const label=state?.attributes?.friendly_name||entity;
-      return `<g role="button" tabindex="0" data-entity="${escape(entity)}" aria-label="${escape(label+': '+value)}"><title>${escape(label+': '+value)}</title><rect x="${x-10}" y="${y-10}" width="20" height="20" rx="5" fill="var(--card-background-color)" stroke="${color}" opacity="${known?1:.5}"/><foreignObject x="${x-8}" y="${y-8}" width="16" height="16"><ha-icon icon="${icon}" style="color:${color};--mdc-icon-size:16px"></ha-icon></foreignObject></g>`;
-    }).join('');
+    const levelFor=entity=>{
+      const st=this.state[entity],v=String(st?.state??'unknown').toLowerCase();
+      if(['unknown','unavailable',''].includes(v))return null;
+      if(['off','none','0'].includes(v))return 0;
+      if(v==='on')return 1;
+      const named={low:1,medium:2,high:3};
+      if(named[v])return named[v];
+      const match=v.match(/(?:^|\s)(\d+(?:\.\d+)?)$/);
+      if(match)return Math.max(0,Number(match[1]));
+      const options=st?.attributes?.options;
+      if(Array.isArray(options)){const active=options.filter(o=>!['off','none','0'].includes(String(o).toLowerCase()));const index=active.indexOf(st.state);if(index>=0)return index+1;}
+      return null;
+    };
+    const seats=[['driver',151,151],['passenger',209,151],['rear_left',151,218],['rear_right',209,218]];
+    const cabinSvg=seats.map(([key,x,y])=>{
+      const heat=climate[key+'_heating_entity'],cool=climate[key+'_ventilation_entity'];
+      if(!heat&&!cool)return '';
+      const h=levelFor(heat),c=levelFor(cool),color=h>0?'#ef4444':c>0?'#38bdf8':'#89939d',level=Math.max(h||0,c||0),entity=h>0?heat:c>0?cool:heat||cool;
+      const label=[heat,cool].filter(Boolean).map(id=>(this.state[id]?.attributes?.friendly_name||id)+': '+(this.state[id]?.state??'unknown')).join(' / ');
+      return `<g role="button" tabindex="0" data-entity="${escape(entity)}" aria-label="${escape(label)}"><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}${level>0?`<text x="${x+11}" y="${y+16}" fill="${color}" font-size="8" text-anchor="middle">${level}</text>`:''}</g>`;
+    }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-entity="${escape(id)}" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="151" cy="128" r="10" fill="#303941" stroke="${color}" stroke-width="2"/><path d="M142 128 H160 M151 128 V137" stroke="${color}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${146+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
     const climateState=this.state[climate.climate_entity],temperatureState=this.state[climate.temperature_entity];
     const current=number(temperatureState?.attributes?.current_temperature??temperatureState?.state??climateState?.attributes?.current_temperature),target=number(climateState?.attributes?.temperature);
     const unitTemp=temperatureState?.attributes?.unit_of_measurement||this._hass?.config?.unit_system?.temperature||'°C';
