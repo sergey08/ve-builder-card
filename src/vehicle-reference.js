@@ -20,7 +20,7 @@ export function renderReferenceVehicle(parts, imageId) {
     const edge = side === 1 ? 330 : 694;
     const closedWindow = `M${edge} ${top} l${side*15} 22 v81 l${-side*15} 13Z`;
     const clipId = imageId+'-'+key;
-    return (openDoor ? `<clipPath id="${clipId}"><path d="${door}"/></clipPath><use href="#${imageId}" clip-path="url(#${clipId})"/>` : '')+
+    return (openDoor ? `<clipPath id="${clipId}"><path d="${door}"/></clipPath><use href="#${imageId}" clip-path="url(#${clipId})"/><path d="${window}" fill="none" stroke="#26282c" stroke-width="8" stroke-linejoin="round"/>` : '')+
       outline(openDoor, door)+outline(opening('window_'+key), openDoor ? window : closedWindow);
   }).join('');
   return `<g transform="translate(0 -29) scale(.3515625)">
