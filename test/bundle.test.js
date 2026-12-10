@@ -394,3 +394,27 @@ test('vehicle maps show the selected seating layout with optional seat controls'
     assert.doesNotMatch(render('four',style,climate),/data-cabin-heat="select.centre_seat"/);
   }
 });
+
+test('shared window positions produce separate outlines and opening alerts', async () => {
+  const {collectCardAlerts} = await import('../src/core.js');
+  const registry = new Map();
+  class Element {
+    attachShadow() { this.shadowRoot = {innerHTML:'', querySelectorAll:() => []}; }
+  }
+  vm.runInNewContext(readFileSync('dist/ve-builder-card.js','utf8'), {
+    HTMLElement:Element, customElements:{get:key => registry.get(key), define:(key,value) => registry.set(key,value)},
+    window:{}, console:{info() {}}, structuredClone,
+  });
+  const entity = 'cover.car_windows';
+  const config = {alerts:{enabled:true},blocks:[{id:'map',type:'tyres',vehicle_body_style:'suv',
+    body_parts:Object.fromEntries(['front_left','front_right','rear_left','rear_right'].map(position => [
+      'window_'+position,{entity,attribute_path:'positions.'+position,open_below:100},
+    ])),
+  }]};
+  const states = {[entity]:{state:'open',attributes:{positions:{front_left:30,front_right:100,rear_left:65}}}};
+  assert.equal(collectCardAlerts(config,states).length,2);
+  const card = new (registry.get('ve-builder-card'))();
+  card.setConfig(config);
+  card.hass = {language:'es',states};
+  assert.equal((card.shadowRoot.innerHTML.match(/class="window-outline"/g) || []).length,2);
+});

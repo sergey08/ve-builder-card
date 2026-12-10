@@ -27,7 +27,7 @@ export const powerLayoutStyles = `
 export const vehicleMapStyles = `
 .car.vehicle-map{max-height:440px}.body-part{cursor:pointer;stroke-width:4;stroke-linejoin:round}
 .body-part.state-closed{fill:var(--success-color,#43a047);stroke:var(--success-color,#43a047)}
-.body-part.state-open{fill:var(--error-color,#db4437);stroke:var(--error-color,#db4437)}
+.body-part.state-open{fill:var(--warning-color,#ff9800);stroke:var(--warning-color,#ff9800);filter:drop-shadow(0 0 4px var(--warning-color,#ff9800))}.body-part.state-open .window-outline{fill:none}
 .body-part.state-unknown{fill:var(--disabled-text-color);stroke:var(--disabled-text-color);stroke-dasharray:3 3}
 .body-part path{stroke-width:7}.body-part:focus-visible,.gear-position:focus-visible{outline:2px solid var(--primary-color)}
 .gear-position{cursor:pointer}.car .gear-value{font-size:25px;font-weight:700;fill:var(--primary-color)}

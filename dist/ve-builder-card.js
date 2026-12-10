@@ -2765,12 +2765,12 @@ function readingEntities(block){
 }
 function collectCardAlerts(config,states={},lang='es',now=Date.now()){
  const options=config.alerts??{};if(!options.enabled)return [];
- const alerts=new Map();const add=alert=>{const key=alert.kind+':'+(alert.entity||alert.block);const old=alerts.get(key);if(!old||alert.severity==='critical')alerts.set(key,alert);};
+ const alerts=new Map();const add=alert=>{const key=alert.kind+':'+(alert.entity||alert.block)+(alert.openingKey?':'+alert.openingKey:'');const old=alerts.get(key);if(!old||alert.severity==='critical')alerts.set(key,alert);};
  for(const block of config.blocks??[]){
   if(options.include_values!==false){const fields=[...(block.fields??[]),...(block.prices??[]),...(block.groups??[]).flatMap(g=>g.fields??[])];for(const f of fields){const state=states[f.entity],severity=valueSeverity(state?.state,f.colors);if(['warning','critical'].includes(severity))add({kind:'value',entity:f.entity,block:block.id,severity,label:f.name||state?.attributes?.friendly_name||f.entity,value:stateText(state,f,lang)});}}
   if(block.type==='tyres'){
    if(options.include_tyres!==false){const unit=['bar','kPa','psi'].includes(block.unit)?block.unit:'bar';for(const [key,label]of Object.entries(POSITIONS)){const entity=block.positions?.[key],state=states[entity],n=pressure(state?.state,state?.attributes?.unit_of_measurement,unit),severity=tyrePressureSeverity(block,key,n,unit);if(['warning','critical'].includes(severity))add({kind:'tyre',entity,block:block.id,severity,label:translate(label,lang),value:format(n,block.decimals??2,lang)+' '+unit});}}
-   if(options.include_openings!==false)for(const [key,label]of Object.entries(BODY_PARTS)){const f=block.body_parts?.[key];if(f?.entity&&openingState(states[f.entity],f)==='open')add({kind:'opening',entity:f.entity,block:block.id,severity:'warning',label:f.name||translate(label,lang),value:translate('Abierto',lang)});}
+   if(options.include_openings!==false)for(const [key,label]of Object.entries(BODY_PARTS)){const f=block.body_parts?.[key];if(f?.entity&&openingState(states[f.entity],f)==='open')add({kind:'opening',openingKey:key+':'+(f.attribute_path?.trim()||''),entity:f.entity,block:block.id,severity:'warning',label:f.name||translate(label,lang),value:translate('Abierto',lang)});}
   }
   if(options.include_stale!==false){const info=readingFreshness(block.freshness,states,readingEntities(block),now);if(info.status==='stale')add({kind:'stale',entity:block.freshness?.timestamp_entity||'',block:block.id,severity:'warning',label:block.title||translate(TYPES[block.type]||'Información',lang),value:freshnessText(info,lang)});}
  }
@@ -2833,7 +2833,7 @@ const powerLayoutStyles = `
 const vehicleMapStyles = `
 .car.vehicle-map{max-height:440px}.body-part{cursor:pointer;stroke-width:4;stroke-linejoin:round}
 .body-part.state-closed{fill:var(--success-color,#43a047);stroke:var(--success-color,#43a047)}
-.body-part.state-open{fill:var(--error-color,#db4437);stroke:var(--error-color,#db4437)}
+.body-part.state-open{fill:var(--warning-color,#ff9800);stroke:var(--warning-color,#ff9800);filter:drop-shadow(0 0 4px var(--warning-color,#ff9800))}.body-part.state-open .window-outline{fill:none}
 .body-part.state-unknown{fill:var(--disabled-text-color);stroke:var(--disabled-text-color);stroke-dasharray:3 3}
 .body-part path{stroke-width:7}.body-part:focus-visible,.gear-position:focus-visible{outline:2px solid var(--primary-color)}
 .gear-position{cursor:pointer}.car .gear-value{font-size:25px;font-weight:700;fill:var(--primary-color)}
@@ -3942,8 +3942,9 @@ class VEBuilderCard extends HTMLElement {
     const coords={front_left:[57,85],front_right:[303,85],rear_left:[57,260],rear_right:[303,260]},unit=['bar','kPa','psi'].includes(block.unit)?block.unit:'bar';
     const values=Object.entries(POSITIONS).map(([key,label])=>{const [x,y]=coords[key],entity=block.positions?.[key],state=this.state[entity],value=pressure(state?.state,state?.attributes?.unit_of_measurement,unit),recommended=pressure(recommendedPressure(block,key.startsWith('front')?'front':'rear'),'bar',unit),hasRecommended=recommended!==null&&recommended>0;const severity=tyrePressureSeverity(block,key,value,unit);return `<g class="tyre ${severity?'value-'+severity:''}" role="button" tabindex="0" data-entity="${escape(entity)}" aria-label="${escape(this.t(label))}: ${escape(format(value,block.decimals??2,this.lang))} ${unit}"><text x="${x}" y="${y}" class="pressure">${escape(format(value,block.decimals??2,this.lang))}</text><text x="${x}" y="${y+20}" class="unit">${unit}</text>${hasRecommended?`<text x="${x}" y="${y+36}" class="recommended">${escape(this.t('Rec. en frío'))}: ${escape(format(recommended,unit==='kPa'?0:1,this.lang))} ${unit}</text>`:''}${block.show_dates===false?'':`<text x="${x}" y="${y+(hasRecommended?49:33)}" class="date">${this.t('Último cambio')}</text><text x="${x}" y="${y+(hasRecommended?60:44)}" class="date">${escape(this.date(entity))}</text>`}</g>`;}).join('');
     const parts=Object.entries(BODY_PARTS).filter(([key])=>block.body_parts?.[key]?.entity).map(([key,label])=>{const f=block.body_parts[key],status=openingState(this.state[f.entity],f);return {key,f,label:this.label(f.name)||this.t(label),status,text:this.t(status==='open'?'Abierto':status==='closed'?'Cerrado':'Sin datos')};});
-    const shapes=parts.filter(part=>part.status==='open'&&!part.key.startsWith('window_')).map(({key,f,label,status,text})=>{let shape='';const left=key.endsWith('left'),x=left?126:234,y=key.startsWith('front')?120:192;
+    const shapes=parts.filter(part=>part.status==='open').map(({key,f,label,status,text})=>{let shape='';const left=key.endsWith('left'),x=left?126:234,y=(key.startsWith('window_')?key.slice(7):key).startsWith('front')?120:192;
       if(['bonnet','trunk'].includes(key)){const y=key==='bonnet'?55:285;shape=`<rect x="144" y="${y}" width="72" height="32" rx="12"/>`;}
+      else if(key.startsWith('window_'))shape=`<rect class="window-outline" x="${left?133:219}" y="${y+14}" width="8" height="42" rx="4"/>`;
       else shape=`<path d="M${x} ${y} L${x} ${y+52} L${left?x-6:x+6} ${y+48} Z" transform="rotate(${status==='open'?(left?55:-55):0} ${x} ${y})"/>`;
       return `<g class="body-part state-${status}" role="button" tabindex="0" data-entity="${escape(f.entity)}" aria-label="${escape(label+': '+text)}"><title>${escape(label+': '+text)}</title>${shape}</g>`;
     }).join('');
