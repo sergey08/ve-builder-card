@@ -339,4 +339,15 @@ test('cabin seat controls cycle numeric levels and block conflicting modes',asyn
  assert.equal(calls.length,4);
  assert.equal(calls[2][1],'set_value');assert.equal(calls[2][2].value,0);
  assert.equal(calls[3][1],'turn_off');assert.equal(calls[3][2].entity_id,cool);
+ calls.length=0;
+ card.hass={language:'en',states,callService:async(...args)=>{
+   calls.push(args);
+   if(args[2].entity_id===heat)throw new Error('Heating command failed');
+ }};
+ await card.cycleCabinSeat(heat,cool);
+ assert.deepEqual(calls.map(call=>call[2].entity_id),[heat,cool]);
+ calls.length=0;
+ states[heat].state='0';states[cool].state='unknown';
+ await card.cycleCabinSeat(heat,cool);
+ assert.equal(calls.length,0);
 });

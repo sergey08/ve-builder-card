@@ -76,13 +76,15 @@ export class VEBuilderCard extends HTMLElement {
     if(active(heat)&&active(cool)){
       this._cabinPending.add(key);
       try{
-        for(const target of [heat,cool]){
+        const results=await Promise.allSettled([heat,cool].map(async target=>{
           const st=this.state[target],domain=target.split('.')[0];
           const off=st.attributes?.options?.find(o=>['off','none','0'].includes(String(o).toLowerCase()));
           if(domain==='switch')await this._hass.callService(domain,'turn_off',{entity_id:target});
           else if(domain==='number'&&Number(st.attributes?.min)===0)await this._hass.callService(domain,'set_value',{entity_id:target,value:0});
           else if(domain==='select'&&off!=null)await this._hass.callService(domain,'select_option',{entity_id:target,option:off});
-        }
+          else throw new Error('No supported off command');
+        }));
+        if(results.some(result=>result.status==='rejected'))throw new Error('Seat shutdown failed');
       }catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
       finally{this._cabinPending.delete(key);}
       return;
