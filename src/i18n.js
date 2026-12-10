@@ -2208,6 +2208,7 @@ Object.assign(EN,{
   "Manual": "Manual",
   "Calentar": "Heat",
   "Enfriar": "Cool",
+  "Apagar todo": "Turn everything off",
   "Apagar": "Turn off",
   "Luces delanteras": "Headlights",
   "Luces traseras": "Rear lights",
@@ -2358,6 +2359,7 @@ for(const [key,labels] of Object.entries({
     "Arrefecer",
     "Koelen"
   ],
+  "Apagar todo": ["Alles ausschalten", "Tout éteindre", "Spegni tutto", "Desligar tudo", "Alles uitschakelen"],
   "Apagar": [
     "Ausschalten",
     "Éteindre",
