@@ -224,7 +224,8 @@ export class VEBuilderCard extends HTMLElement {
       compact:'M128 90 Q128 43 180 43 Q232 43 232 90 L234 270 Q234 320 180 320 Q126 320 126 270Z'
     };
     const bodyPath=bodyProfiles[bodyStyle]||bodyProfiles.suv;
-    const modernBody=bodyStyle!=='classic'&&(bodyStyle!=='auto'||Object.entries(climate).some(([key,value])=>key.endsWith('_entity')&&Boolean(value)));
+    const seatLayout=['two','four','five'].includes(block.vehicle_seat_layout)?block.vehicle_seat_layout:'auto';
+    const modernBody=bodyStyle!=='classic'&&(bodyStyle!=='auto'||seatLayout!=='auto'||Object.entries(climate).some(([key,value])=>key.endsWith('_entity')&&Boolean(value)));
 
     const levelFor=entity=>{
       const st=this.state[entity],v=String(st?.state??'unknown').toLowerCase();
@@ -241,16 +242,25 @@ export class VEBuilderCard extends HTMLElement {
     };
     const rightHandDrive=block.vehicle_steering_side==='right';
     const steeringX=rightHandDrive?209:151;
-    const seats=[['driver',steeringX,151],['passenger',360-steeringX,151],['rear_left',151,218],['rear_right',209,218]];
+    const seats=[['driver',steeringX,151],['passenger',360-steeringX,151]];
+    if(seatLayout==='five')seats.push(['rear_left',155,218],['rear_center',180,218],['rear_right',205,218]);
+    else if(seatLayout!=='two')seats.push(['rear_left',151,218],['rear_right',209,218]);
     const cabinSvg=seats.map(([key,x,y])=>{
+      const narrow=seatLayout==='five'&&key.startsWith('rear_')&&!photoBody;
+      const transform=narrow?` transform="translate(${x} 0) scale(.72 1) translate(${-x} 0)"`:'';
+
       const heat=climate[key+'_heating_entity'],cool=climate[key+'_ventilation_entity'];
-      if(!heat&&!cool)return '';
+      if(!heat&&!cool){
+        if(seatLayout==='auto')return '';
+        const width=photoBody?20:30,height=photoBody?18:32;
+        return `<g class="cabin-seat" aria-hidden="true"${transform}><rect x="${x-width/2}" y="${y-11}" width="${width}" height="${height}" rx="5" fill="#343d46" stroke="#89939d"/><path d="M${x-width/4} ${y-5} h${width/2}" stroke="#89939d" stroke-linecap="round"/></g>`;
+      }
       const h=levelFor(heat),c=levelFor(cool),color=h>0?'#ef4444':c>0?'#38bdf8':'#89939d',level=Math.max(h||0,c||0),entity=h>0?heat:c>0?cool:heat||cool;
       const label=[heat,cool].filter(Boolean).map(id=>(this.state[id]?.attributes?.friendly_name||id)+': '+(this.state[id]?.state??'unknown')).join(' / ');
       if(photoBody){
         return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}" style="cursor:pointer"><title>${escape(label)}</title><rect x="${x-12}" y="${y-13}" width="24" height="22" rx="5" fill="#222529" stroke="${color}" stroke-width="1"/>${[0,1,2].map(i=>`<path d="M${x-6+i*6} ${y-9} q-3 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="1.5" stroke-linecap="round"/>`).join('')}</g>`;
       }
-      return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}"><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}</g>`;
+      return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}"${transform}><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}</g>`;
     }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-cabin-heat="${escape(id)}" data-cabin-cool="" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="${steeringX}" cy="128" r="10" fill="#303941" stroke="${color}" stroke-width="2"/><path d="M${steeringX-9} 128 H${steeringX+9} M${steeringX} 128 V137" stroke="${color}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${steeringX-5+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
     const climateState=this.state[climate.climate_entity],temperatureState=this.state[climate.temperature_entity];
     const current=number(temperatureState?.attributes?.current_temperature??temperatureState?.state??climateState?.attributes?.current_temperature),target=number(climateState?.attributes?.temperature);
@@ -268,7 +278,7 @@ export class VEBuilderCard extends HTMLElement {
     const bodyStatuses=bodyStatus('headlights_entity','Luces delanteras','M138 61 Q147 49 159 48 M201 48 Q213 49 222 61',['on'],'#fef3c7')+
       bodyStatus('rear_lights_entity','Luces traseras','M138 304 Q180 322 222 304',['on'],'#ef4444')+
       bodyStatus('charge_port_entity','Puerto de carga',chargePortPaths[block.vehicle_charge_port_position]||chargePortPaths.rear_right,['on','open'],'#38bdf8')+
-      bodyStatus('lock_entity','Cierre centralizado','M175 207 h10 v8 h-10 z M177 207 v-4 a3 3 0 0 1 6 0 v4',['locked'],'#22c55e');
+      bodyStatus('lock_entity','Cierre centralizado',seatLayout==='five'?'M175 250 h10 v8 h-10 z M177 250 v-4 a3 3 0 0 1 6 0 v4':'M175 207 h10 v8 h-10 z M177 207 v-4 a3 3 0 0 1 6 0 v4',['locked'],'#22c55e');
     const gear=block.gear_entity?stateText(this.state[block.gear_entity],{},this.lang):'';
     const gearSvg=block.gear_entity?`<g class="gear-position" role="button" tabindex="0" data-entity="${escape(block.gear_entity)}" aria-label="${escape(this.t('Marcha')+': '+gear)}"><text x="180" y="164" class="unit">${escape(this.label(block.gear_name)||this.t('Marcha'))}</text><text x="180" y="195" class="gear-value">${escape(gear)}</text></g>`:'';
     if(photoBody){

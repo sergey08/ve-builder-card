@@ -364,3 +364,33 @@ test('photographic map highlights each opening independently', async () => {
   assert.doesNotMatch(window, /clip-path="url\(#photo-test-front_left\)"/);
   assert.match(render('trunk','open'), /data-entity="binary_sensor.opening"/);
 });
+
+test('vehicle maps show the selected seating layout with optional seat controls', () => {
+  const registry = new Map();
+  class Element {
+    attachShadow() { this.shadowRoot = {innerHTML:'', querySelectorAll:() => []}; }
+  }
+  vm.runInNewContext(readFileSync('dist/ve-builder-card.js', 'utf8'), {
+    HTMLElement:Element, customElements:{get:key => registry.get(key), define:(key,value) => registry.set(key,value)},
+    window:{}, console:{info() {}}, structuredClone,
+  });
+  const Card = registry.get('ve-builder-card');
+  const render = (layout, style, cabinClimate = {}) => {
+    const card = new Card();
+    card.setConfig({blocks:[{id:'map',type:'tyres',vehicle_seat_layout:layout,vehicle_body_style:style,cabin_climate:cabinClimate}]});
+    card.hass = {language:'en',states:{}};
+    return card.shadowRoot.innerHTML;
+  };
+  const neutralSeats = html => (html.match(/class="cabin-seat"/g) || []).length;
+  for (const style of ['suv','reference']) {
+    assert.equal(neutralSeats(render('auto',style)),0);
+    assert.equal(neutralSeats(render('two',style)),2);
+    assert.equal(neutralSeats(render('four',style)),4);
+    assert.equal(neutralSeats(render('five',style)),5);
+    const climate = {rear_center_heating_entity:'select.centre_seat'};
+    const five = render('five',style,climate);
+    assert.equal(neutralSeats(five),4);
+    assert.match(five,/data-cabin-heat="select.centre_seat"/);
+    assert.doesNotMatch(render('four',style,climate),/data-cabin-heat="select.centre_seat"/);
+  }
+});
