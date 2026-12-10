@@ -2547,7 +2547,7 @@ for(const [key,labels] of Object.entries({
   ]
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
 
-const VERSION = '1.10.0-beta.2';
+const VERSION = '1.10.0-beta.3';
 const TYPES = {start:'Inicio con imagen', fields:'Datos y sensores', modes:'Botones de selección', battery:'Batería', power:'Potencia de carga', limits:'Controles deslizantes', actions:'Botones de acciones', map:'Mapa de ubicación', expenses:'Gastos y ahorro', tyres:'Estado del vehículo'};
 const BLOCK_DESCRIPTIONS = {"start": "Imagen del coche, datos destacados y estado de carga.", "fields": "Valores de sensores, información y barras de progreso.", "battery": "Nivel de batería y controles de carga.", "modes": "Opciones con estado activo o inactivo, como los modos de carga.", "power": "Potencia real de carga, escala y datos relacionados.", "limits": "Ajustes numéricos mediante input_number, como límites de carga.", "actions": "Interruptores, cerraduras y acciones mediante botones.", "map": "Posición y recorrido del vehículo sobre un mapa.", "expenses": "Precios de referencia, costes y ahorros por periodos.", "tyres": "Diagrama con neumáticos, puertas, capó, maletero y marcha."};
 const POSITIONS = {front_left:'Delantera izquierda', front_right:'Delantera derecha', rear_left:'Trasera izquierda', rear_right:'Trasera derecha'};
@@ -3939,7 +3939,10 @@ class VEBuilderCard extends HTMLElement {
   }
   tyres(block){
     const expanded=!!(block.body_parts&&Object.values(block.body_parts).some(f=>f.entity)||block.gear_entity);
-    const coords={front_left:[57,85],front_right:[303,85],rear_left:[57,260],rear_right:[303,260]},unit=['bar','kPa','psi'].includes(block.unit)?block.unit:'bar';
+    const photoBody=block.vehicle_body_style==='reference';
+    // Keep pressure labels clear of the photographed doors at full opening.
+    const frontY=photoBody?36:85,rearY=photoBody?270:260;
+    const coords={front_left:[57,frontY],front_right:[303,frontY],rear_left:[57,rearY],rear_right:[303,rearY]},unit=['bar','kPa','psi'].includes(block.unit)?block.unit:'bar';
     const values=Object.entries(POSITIONS).map(([key,label])=>{const [x,y]=coords[key],entity=block.positions?.[key],state=this.state[entity],value=pressure(state?.state,state?.attributes?.unit_of_measurement,unit),recommended=pressure(recommendedPressure(block,key.startsWith('front')?'front':'rear'),'bar',unit),hasRecommended=recommended!==null&&recommended>0;const severity=tyrePressureSeverity(block,key,value,unit);return `<g class="tyre ${severity?'value-'+severity:''}" role="button" tabindex="0" data-entity="${escape(entity)}" aria-label="${escape(this.t(label))}: ${escape(format(value,block.decimals??2,this.lang))} ${unit}"><text x="${x}" y="${y}" class="pressure">${escape(format(value,block.decimals??2,this.lang))}</text><text x="${x}" y="${y+20}" class="unit">${unit}</text>${hasRecommended?`<text x="${x}" y="${y+36}" class="recommended">${escape(this.t('Rec. en frío'))}: ${escape(format(recommended,unit==='kPa'?0:1,this.lang))} ${unit}</text>`:''}${block.show_dates===false?'':`<text x="${x}" y="${y+(hasRecommended?49:33)}" class="date">${this.t('Último cambio')}</text><text x="${x}" y="${y+(hasRecommended?60:44)}" class="date">${escape(this.date(entity))}</text>`}</g>`;}).join('');
     const parts=Object.entries(BODY_PARTS).filter(([key])=>block.body_parts?.[key]?.entity).map(([key,label])=>{const f=block.body_parts[key],status=openingState(this.state[f.entity],f);return {key,f,label:this.label(f.name)||this.t(label),status,text:this.t(status==='open'?'Abierto':status==='closed'?'Cerrado':'Sin datos')};});
     const shapes=parts.filter(part=>part.status==='open').map(({key,f,label,status,text})=>{let shape='';const left=key.endsWith('left'),x=left?126:234,y=(key.startsWith('window_')?key.slice(7):key).startsWith('front')?120:192;
@@ -3950,7 +3953,6 @@ class VEBuilderCard extends HTMLElement {
     }).join('');
     const climate=block.cabin_climate||{};
     const bodyStyle=block.vehicle_body_style||'auto';
-    const photoBody=bodyStyle==='reference';
     const paintColors={silver:['#46515c','#a7b3bf','#e0e5e9','#8795a3','#c5cfd7','#45515d'],white:['#89939d','#dce2e7','#ffffff','#b8c2ca','#f5f7fa','#89939d'],black:['#111827','#374151','#697580','#202830','#475569','#111827'],blue:['#17365b','#326da5','#82b5df','#245587','#508cc2','#17365b'],red:['#651c25','#ad3541','#ef8b91','#932d39','#d75b65','#651c25']};
     const custom=block.vehicle_body_color;
     const paint=typeof custom==='string'&&/^#[0-9a-f]{6}$/i.test(custom)?[-.45,.05,.55,-.15,.35,-.48].map(amount=>'#'+[1,3,5].map(i=>{const c=parseInt(custom.slice(i,i+2),16);return Math.round(amount<0?c*(1+amount):c+(255-c)*amount).toString(16).padStart(2,'0');}).join('')):paintColors[custom]||paintColors.silver;
