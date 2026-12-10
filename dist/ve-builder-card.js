@@ -2668,8 +2668,30 @@ function templateBlocks(kind,lang='es') {
 const BODY_PARTS={front_left:'Puerta delantera izquierda',front_right:'Puerta delantera derecha',rear_left:'Puerta trasera izquierda',rear_right:'Puerta trasera derecha',bonnet:'Capó',trunk:'Maletero',window_front_left:'Ventanilla delantera izquierda',window_front_right:'Ventanilla delantera derecha',window_rear_left:'Ventanilla trasera izquierda',window_rear_right:'Ventanilla trasera derecha'};
 function openingState(state,config={}){
  if(!state||['unknown','unavailable',''].includes(state.state))return 'unknown';
- const value=String(state.state).toLowerCase(),open=String(config.open_value??'on').toLowerCase(),closed=String(config.closed_value??'off').toLowerCase();
- if(value===open)return 'open';if(value===closed)return 'closed';return 'unknown';
+ const path=config.attribute_path?.trim();
+ let raw=state.state;
+ if(path){
+  raw=state.attributes;
+  for(const key of path.split('.')){
+   if(!raw||typeof raw!=='object'||!Object.hasOwn(raw,key))return 'unknown';
+   raw=raw[key];
+  }
+ }
+ if(!['string','number','boolean'].includes(typeof raw))return 'unknown';
+ const value=String(raw).trim().toLowerCase();
+ if(['unknown','unavailable','none','null',''].includes(value))return 'unknown';
+ const threshold=config.open_below;
+ if(threshold!==undefined&&threshold!==null&&String(threshold).trim()!==''){
+  const reading=Number(value), limit=Number(threshold);
+  if(!Number.isFinite(reading)||!Number.isFinite(limit))return 'unknown';
+  return reading<limit?'open':'closed';
+ }
+ const cover=!path&&config.entity?.startsWith('cover.');
+ const open=String(config.open_value??(cover?'open':'on')).trim().toLowerCase();
+ const closed=String(config.closed_value??(cover?'closed':'off')).trim().toLowerCase();
+ if(value===open)return 'open';
+ if(value===closed)return 'closed';
+ return 'unknown';
 }
 
 // Suggestions are restricted to one selected device. Ambiguous matches stay empty.
@@ -3009,7 +3031,7 @@ const select=(name,options)=>({name,selector:{select:{options:Object.entries(opt
 const numeric=(name,min,max,step=1)=>({name,selector:{number:{min,max,step,mode:'box'}}});
 const entity=(name,domain)=>({name,selector:{entity:domain?{domain}:{}}});
 const bool=name=>({name,selector:{boolean:{}}});
-const LABELS={active_value:'Estado activo (opcional)',translate_standard_labels:'Traducir nombres estándar',max_age_minutes:'Considerar antiguo a partir de · minutos',timestamp_entity:'Sensor con la fecha de lectura (opcional)',recommended_front_bar:'Presión recomendada delante · bar (en frío)',recommended_rear_bar:'Presión recomendada detrás · bar (en frío)',enabled:'Activar colores por valor',direction:'Avisar cuando el valor sea',warning:'Umbral de aviso · ámbar',critical:'Umbral crítico · rojo',kind:'Tipo de vehículo',charging:'Incluir carga',vehicle:'Incluir mapa del vehículo',location:'Incluir ubicación',gear_entity:"Sensor de marcha",gear_name:"Nombre de la marcha",open_value:"Estado que significa abierto",closed_value:"Estado que significa cerrado",device:"Filtrar entidades por dispositivo (opcional)",language:'Idioma',title:'Título',name:'Nombre visible (opcional)',entity:'Entidad',icon:'Icono',display:'Presentación',size:'Tamaño',style:'Estilo',width:'Anchura',tap:'Al pulsar',confirm:'Pedir confirmación',decimals:'Decimales',unit:'Unidad (opcional; se obtiene del sensor)',format:'Formato del dato',min:'Mínimo',max:'Máximo',image:'Imagen · URL o ruta /local/',image_height:'Altura de la imagen (px)',show_image:'Mostrar imagen',animate:'Animar durante la carga',show_status:'Mostrar estado de carga',show_cable:'Mostrar manguera',ota_version_entity:'Sensor de versión OTA (opcional)',ota_status_entity:'Sensor de actualización disponible (opcional)',connector_entity:'Sensor del conector',charging_entity:'Entidad del estado de carga',charging_value:'Estado que significa cargando',power_entity:'Potencia real · verifica si entra energía',zoom:'Zoom',hours:'Horas de recorrido · 0 para ocultarlo',show_dates:'Mostrar fechas de lectura',note:'Comentario al pie'};
+const LABELS={active_value:'Estado activo (opcional)',translate_standard_labels:'Traducir nombres estándar',max_age_minutes:'Considerar antiguo a partir de · minutos',timestamp_entity:'Sensor con la fecha de lectura (opcional)',recommended_front_bar:'Presión recomendada delante · bar (en frío)',recommended_rear_bar:'Presión recomendada detrás · bar (en frío)',enabled:'Activar colores por valor',direction:'Avisar cuando el valor sea',warning:'Umbral de aviso · ámbar',critical:'Umbral crítico · rojo',kind:'Tipo de vehículo',charging:'Incluir carga',vehicle:'Incluir mapa del vehículo',location:'Incluir ubicación',gear_entity:"Sensor de marcha",gear_name:"Nombre de la marcha",attribute_path:"Ruta del atributo (opcional, separada por puntos)",open_below:"Abierto si el valor es inferior a (opcional)",open_value:"Estado que significa abierto",closed_value:"Estado que significa cerrado",device:"Filtrar entidades por dispositivo (opcional)",language:'Idioma',title:'Título',name:'Nombre visible (opcional)',entity:'Entidad',icon:'Icono',display:'Presentación',size:'Tamaño',style:'Estilo',width:'Anchura',tap:'Al pulsar',confirm:'Pedir confirmación',decimals:'Decimales',unit:'Unidad (opcional; se obtiene del sensor)',format:'Formato del dato',min:'Mínimo',max:'Máximo',image:'Imagen · URL o ruta /local/',image_height:'Altura de la imagen (px)',show_image:'Mostrar imagen',animate:'Animar durante la carga',show_status:'Mostrar estado de carga',show_cable:'Mostrar manguera',ota_version_entity:'Sensor de versión OTA (opcional)',ota_status_entity:'Sensor de actualización disponible (opcional)',connector_entity:'Sensor del conector',charging_entity:'Entidad del estado de carga',charging_value:'Estado que significa cargando',power_entity:'Potencia real · verifica si entra energía',zoom:'Zoom',hours:'Horas de recorrido · 0 para ocultarlo',show_dates:'Mostrar fechas de lectura',note:'Comentario al pie'};
 const CSS=`.section-menu{margin:12px 0;padding:12px;min-width:0;border:1px solid var(--divider-color);border-radius:12px}.section-menu legend{padding:0 4px;font-weight:600}.section-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}.section-option{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;cursor:pointer}.section-option:has(input:checked){border-color:var(--primary-color)}.section-option input{accent-color:var(--primary-color)}.section-option ha-icon{color:var(--primary-color);flex:none}.section-option small{display:block;line-height:1.25}.section-menu button:disabled{opacity:.5;cursor:default}.image-upload{display:block;margin:10px 0}.image-upload input{display:block;margin-top:6px;max-width:100%}summary.reorder-handle{cursor:grab}summary.reorder-handle:before{content:"⠿";display:inline-block;margin-right:9px;color:var(--secondary-text-color);font-size:20px;vertical-align:middle}summary.reorder-handle:active{cursor:grabbing}details.dragging{opacity:.45}details.drop-target{outline:2px solid var(--primary-color);outline-offset:2px}:host{display:block;color:var(--primary-text-color)}details{border:1px solid var(--divider-color);border-radius:12px;margin:12px 0;padding:12px}details details{background:var(--secondary-background-color);margin:8px 0}summary{cursor:pointer;line-height:1.6;font-weight:600;padding:4px}details[open]>summary{color:var(--primary-color);margin-bottom:10px}button,select{font:inherit;border:1px solid var(--divider-color);background:var(--secondary-background-color);color:var(--primary-text-color);border-radius:8px;padding:9px 12px;min-height:44px;margin:6px 6px 0 0;cursor:pointer}button:hover{border-color:var(--primary-color)}button:focus-visible,summary:focus-visible{outline:2px solid var(--primary-color);outline-offset:3px}.danger{color:var(--error-color,#db4437)}ha-form{display:block;margin:10px 0}.muted{font-size:12px;color:var(--secondary-text-color);line-height:1.5}.warnings{margin:12px 0;font-size:12px;color:var(--secondary-text-color);line-height:1.5}.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px}small{font-size:12px;font-weight:400;color:var(--secondary-text-color)}`;
 
 class VEBuilderEditor extends HTMLElement {
@@ -3385,7 +3407,7 @@ class VEBuilderEditor extends HTMLElement {
       const body=this.panel(panel,block.id+'-body','Puertas, ventanillas, capó y maletero');
       for(const [key,label]of Object.entries(BODY_PARTS)){
         const box=this.panel(body,block.id+'-body-'+key,label);
-        this.form(box,{open_value:'on',closed_value:'off',...block.body_parts[key]},[entity('entity'),text('name'),text('open_value'),text('closed_value')],patch=>{block.body_parts[key]={open_value:'on',closed_value:'off',...block.body_parts[key],...patch};this.emit();});
+        this.form(box,{...block.body_parts[key]},[entity('entity'),text('name'),text('attribute_path'),text('open_below'),text('open_value'),text('closed_value')],patch=>{block.body_parts[key]={...block.body_parts[key],...patch};this.emit();});
       }
       const appearance=this.panel(panel,block.id+'-vehicle-appearance','Carrocería');
       const profiles=[['auto','Automática',52,124],['reference','Vista fotográfica',65,130],['classic','Clásica',52,124],['suv','SUV / Crossover',65,130],['sedan','Berlina',55,140],['compact','Compacto',58,112]];

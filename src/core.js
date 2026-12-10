@@ -120,8 +120,30 @@ export function templateBlocks(kind,lang='es') {
 export const BODY_PARTS={front_left:'Puerta delantera izquierda',front_right:'Puerta delantera derecha',rear_left:'Puerta trasera izquierda',rear_right:'Puerta trasera derecha',bonnet:'Capó',trunk:'Maletero',window_front_left:'Ventanilla delantera izquierda',window_front_right:'Ventanilla delantera derecha',window_rear_left:'Ventanilla trasera izquierda',window_rear_right:'Ventanilla trasera derecha'};
 export function openingState(state,config={}){
  if(!state||['unknown','unavailable',''].includes(state.state))return 'unknown';
- const value=String(state.state).toLowerCase(),open=String(config.open_value??'on').toLowerCase(),closed=String(config.closed_value??'off').toLowerCase();
- if(value===open)return 'open';if(value===closed)return 'closed';return 'unknown';
+ const path=config.attribute_path?.trim();
+ let raw=state.state;
+ if(path){
+  raw=state.attributes;
+  for(const key of path.split('.')){
+   if(!raw||typeof raw!=='object'||!Object.hasOwn(raw,key))return 'unknown';
+   raw=raw[key];
+  }
+ }
+ if(!['string','number','boolean'].includes(typeof raw))return 'unknown';
+ const value=String(raw).trim().toLowerCase();
+ if(['unknown','unavailable','none','null',''].includes(value))return 'unknown';
+ const threshold=config.open_below;
+ if(threshold!==undefined&&threshold!==null&&String(threshold).trim()!==''){
+  const reading=Number(value), limit=Number(threshold);
+  if(!Number.isFinite(reading)||!Number.isFinite(limit))return 'unknown';
+  return reading<limit?'open':'closed';
+ }
+ const cover=!path&&config.entity?.startsWith('cover.');
+ const open=String(config.open_value??(cover?'open':'on')).trim().toLowerCase();
+ const closed=String(config.closed_value??(cover?'closed':'off')).trim().toLowerCase();
+ if(value===open)return 'open';
+ if(value===closed)return 'closed';
+ return 'unknown';
 }
 
 // Suggestions are restricted to one selected device. Ambiguous matches stay empty.
