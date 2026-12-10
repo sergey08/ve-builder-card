@@ -382,7 +382,7 @@ export class VEBuilderEditor extends HTMLElement {
       const adviceHint=document.createElement('p');adviceHint.className='muted';adviceHint.textContent=this.t('Usa exclusivamente los valores de la etiqueta para cada carga. El perfil cambia la referencia, no los umbrales de color. Temperatura en °C o °F, con antigüedad máxima configurable (30 minutos por defecto); a partir de 30 °C muestra un consejo. El sensor de trayecto debe contener una fecha ISO o Unix; durante 2 horas indica circulación reciente, sin confirmar que las ruedas estén calientes o frías.');advice.append(adviceHint);
       const locationHint=document.createElement('p');locationHint.className='muted';locationHint.textContent=this.t('Según la ubicación: usa el sensor exterior de casa cuando coincida el estado configurado; fuera usa exclusivamente el sensor del vehículo. Con ubicación desconocida no selecciona temperatura. No reutiliza la temperatura de casa fuera de ella.');advice.append(locationHint);
       block.body_parts??={};
-      const body=this.panel(panel,block.id+'-body','Puertas, capó y maletero');
+      const body=this.panel(panel,block.id+'-body','Puertas, ventanillas, capó y maletero');
       for(const [key,label]of Object.entries(BODY_PARTS)){
         const box=this.panel(body,block.id+'-body-'+key,label);
         this.form(box,{open_value:'on',closed_value:'off',...block.body_parts[key]},[entity('entity'),text('name'),text('open_value'),text('closed_value')],patch=>{block.body_parts[key]={open_value:'on',closed_value:'off',...block.body_parts[key],...patch};this.emit();});
