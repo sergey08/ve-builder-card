@@ -2549,7 +2549,7 @@ for(const [key,labels] of Object.entries({
   ]
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
 
-const VERSION = '1.10.0-beta.5';
+const VERSION = '1.10.0-beta.6';
 const TYPES = {start:'Inicio con imagen', fields:'Datos y sensores', modes:'Botones de selección', battery:'Batería', power:'Potencia de carga', limits:'Controles deslizantes', actions:'Botones de acciones', map:'Mapa de ubicación', expenses:'Gastos y ahorro', tyres:'Estado del vehículo'};
 const BLOCK_DESCRIPTIONS = {"start": "Imagen del coche, datos destacados y estado de carga.", "fields": "Valores de sensores, información y barras de progreso.", "battery": "Nivel de batería y controles de carga.", "modes": "Opciones con estado activo o inactivo, como los modos de carga.", "power": "Potencia real de carga, escala y datos relacionados.", "limits": "Ajustes numéricos mediante input_number, como límites de carga.", "actions": "Interruptores, cerraduras y acciones mediante botones.", "map": "Posición y recorrido del vehículo sobre un mapa.", "expenses": "Precios de referencia, costes y ahorros por periodos.", "tyres": "Diagrama con neumáticos, puertas, capó, maletero y marcha."};
 const POSITIONS = {front_left:'Delantera izquierda', front_right:'Delantera derecha', rear_left:'Trasera izquierda', rear_right:'Trasera derecha'};
@@ -4031,7 +4031,7 @@ class VEBuilderCard extends HTMLElement {
         return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}" style="cursor:pointer"><title>${escape(label)}</title><rect x="${x-12}" y="${y-13}" width="24" height="22" rx="5" fill="#222529" stroke="${color}" stroke-width="1"/>${[0,1,2].map(i=>`<path d="M${x-6+i*6} ${y-9} q-3 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="1.5" stroke-linecap="round"/>`).join('')}</g>`;
       }
       return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}"${transform}><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}</g>`;
-    }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-cabin-heat="${escape(id)}" data-cabin-cool="" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="${steeringX}" cy="128" r="10" fill="#303941" stroke="${color}" stroke-width="2"/><path d="M${steeringX-9} 128 H${steeringX+9} M${steeringX} 128 V137" stroke="${color}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${steeringX-5+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
+    }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-cabin-heat="${escape(id)}" data-cabin-cool="" transform="${photoBody?'translate(0 -8)':''}" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="${steeringX}" cy="128" r="10" fill="#303941" stroke="${color}" stroke-width="2"/><path d="M${steeringX-9} 128 H${steeringX+9} M${steeringX} 128 V137" stroke="${color}" stroke-width="2"/>${[0,1,2].map(i=>`<rect x="${steeringX-5+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
     const climateState=this.state[climate.climate_entity],temperatureState=this.state[climate.temperature_entity];
     const current=number(temperatureState?.attributes?.current_temperature??temperatureState?.state??climateState?.attributes?.current_temperature),target=number(climateState?.attributes?.temperature);
     const unitTemp=temperatureState?.attributes?.unit_of_measurement||this._hass?.config?.unit_system?.temperature||'°C';
@@ -4215,11 +4215,35 @@ class VEBuilderCard extends HTMLElement {
       finally{this._cabinActionPending=false;}
     }));
     this.shadowRoot.querySelectorAll('[data-cabin-heat]').forEach(el=>{
-      const heat=el.dataset.cabinHeat,cool=el.dataset.cabinCool;let started=0;
-      el.addEventListener('pointerdown',()=>{started=Date.now();});
-      el.addEventListener('pointercancel',()=>{started=0;});
-      el.addEventListener('click',()=>{const long=started>0&&Date.now()-started>=600;started=0;this.cycleCabinSeat(heat,cool,long);});
-      el.addEventListener('contextmenu',event=>event.preventDefault());
+      const heat=el.dataset.cabinHeat,cool=el.dataset.cabinCool;
+      let timer,pointer,longPress=false;
+      const cancelPress=()=>{clearTimeout(timer);pointer=undefined;};
+      el.addEventListener('pointerdown',event=>{
+        if(!event.isPrimary||event.button!==0)return;
+        cancelPress();
+        longPress=false;
+        pointer={id:event.pointerId,x:event.clientX,y:event.clientY};
+        timer=setTimeout(()=>{
+          if(!el.isConnected)return;
+          longPress=true;
+          this.openCabinSeat(heat,cool);
+        },600);
+      });
+      el.addEventListener('pointermove',event=>{
+        if(pointer?.id===event.pointerId&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>10)cancelPress();
+      });
+      for(const type of ['pointerup','pointercancel','pointerleave'])el.addEventListener(type,cancelPress);
+      el.addEventListener('click',event=>{
+        if(longPress){longPress=false;event.preventDefault();return;}
+        this.cycleCabinSeat(heat,cool);
+      });
+      el.addEventListener('contextmenu',event=>{
+        event.preventDefault();
+        if(!pointer||longPress)return;
+        cancelPress();
+        longPress=true;
+        this.openCabinSeat(heat,cool);
+      });
       el.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();this.cycleCabinSeat(heat,cool,event.shiftKey);}else if(event.key==='ContextMenu'){event.preventDefault();this.openCabinSeat(heat,cool);}});
     });
     this.shadowRoot.querySelectorAll('[data-entity]').forEach(el=>{const open=()=>this.moreInfo(el.dataset.entity);el.addEventListener('click',open);if(el.localName!=='button')el.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();open();}});});
