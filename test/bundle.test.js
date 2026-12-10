@@ -351,3 +351,16 @@ test('cabin seat controls cycle numeric levels and block conflicting modes',asyn
  await card.cycleCabinSeat(heat,cool);
  assert.equal(calls.length,0);
 });
+
+test('photographic map highlights each opening independently', async () => {
+  const {renderReferenceVehicle} = await import('../src/vehicle-reference.js');
+  const render = (key, status) => renderReferenceVehicle([
+    {key, status, f:{entity:'binary_sensor.opening'}, label:'Opening', text:'Open'},
+  ], 'photo-test');
+  assert.match(render('front_left','open'), /clip-path="url\(#photo-test-front_left\)"/);
+  assert.doesNotMatch(render('front_left','closed'), /data-entity="binary_sensor.opening"/);
+  const window = render('window_front_left','open');
+  assert.match(window, /data-entity="binary_sensor.opening"/);
+  assert.doesNotMatch(window, /clip-path="url\(#photo-test-front_left\)"/);
+  assert.match(render('trunk','open'), /data-entity="binary_sensor.opening"/);
+});

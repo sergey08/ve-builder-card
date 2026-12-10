@@ -388,7 +388,7 @@ export class VEBuilderEditor extends HTMLElement {
         this.form(box,{open_value:'on',closed_value:'off',...block.body_parts[key]},[entity('entity'),text('name'),text('open_value'),text('closed_value')],patch=>{block.body_parts[key]={open_value:'on',closed_value:'off',...block.body_parts[key],...patch};this.emit();});
       }
       const appearance=this.panel(panel,block.id+'-vehicle-appearance','Carrocería');
-      const profiles=[['auto','Automática',52,124],['classic','Clásica',52,124],['suv','SUV / Crossover',65,130],['sedan','Berlina',55,140],['compact','Compacto',58,112]];
+      const profiles=[['auto','Automática',52,124],['reference','Vista fotográfica',65,130],['classic','Clásica',52,124],['suv','SUV / Crossover',65,130],['sedan','Berlina',55,140],['compact','Compacto',58,112]];
       const gallery=document.createElement('div');gallery.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:8px 0';
       for(const [id,label,w,h] of profiles){
         const button=document.createElement('button');button.type='button';button.setAttribute('aria-pressed',String((block.vehicle_body_style||'auto')===id));

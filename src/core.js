@@ -117,7 +117,7 @@ export function templateBlocks(kind,lang='es') {
  return [];
 }
 
-export const BODY_PARTS={front_left:'Puerta delantera izquierda',front_right:'Puerta delantera derecha',rear_left:'Puerta trasera izquierda',rear_right:'Puerta trasera derecha',bonnet:'Capó',trunk:'Maletero'};
+export const BODY_PARTS={front_left:'Puerta delantera izquierda',front_right:'Puerta delantera derecha',rear_left:'Puerta trasera izquierda',rear_right:'Puerta trasera derecha',bonnet:'Capó',trunk:'Maletero',window_front_left:'Ventanilla delantera izquierda',window_front_right:'Ventanilla delantera derecha',window_rear_left:'Ventanilla trasera izquierda',window_rear_right:'Ventanilla trasera derecha'};
 export function openingState(state,config={}){
  if(!state||['unknown','unavailable',''].includes(state.state))return 'unknown';
  const value=String(state.state).toLowerCase(),open=String(config.open_value??'on').toLowerCase(),closed=String(config.closed_value??'off').toLowerCase();
