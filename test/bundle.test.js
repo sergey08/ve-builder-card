@@ -336,5 +336,7 @@ test('cabin seat controls cycle numeric levels and block conflicting modes',asyn
  states[heat].state='3';await card.cycleCabinSeat(heat,cool);
  assert.equal(calls[1][2].value,0);
  states[heat].state='1';states[cool].state='on';await card.cycleCabinSeat(heat,cool);
- assert.equal(calls.length,2);
+ assert.equal(calls.length,4);
+ assert.equal(calls[2][1],'set_value');assert.equal(calls[2][2].value,0);
+ assert.equal(calls[3][1],'turn_off');assert.equal(calls[3][2].entity_id,cool);
 });
