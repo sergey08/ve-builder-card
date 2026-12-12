@@ -305,7 +305,7 @@ export class VEBuilderCard extends HTMLElement {
     const frontDefrost=climate.front_defrost_entity||
       (presets?.includes('defrost')&&presets.includes('none')?climate.climate_entity:'');
     const climateButtons=[['maximum_heating_entity','mdi:fire','Calentar'],['maximum_cooling_entity','mdi:snowflake','Enfriar'],['front_defrost_entity','mdi:car-defrost-front','Desempañar delantero'],['defrost_entity','mdi:car-defrost-rear','Desempañar trasero'],['all_off','mdi:power-off','Apagar todo']];
-    const cabinPanel=Object.entries(climate).some(([key,value])=>key.endsWith('_entity')&&Boolean(value))?`<div class="cabin-climate" style="padding:8px 12px;text-align:center"><div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap">${current!==null?`<span>${this.t('Temperatura interior')}: ${escape(format(current,1,this.lang))} ${escape(unitTemp)}</span>`:''}${target!==null?`<span>${this.t('Temperatura objetivo')}: <button type="button" data-cabin-temp="-1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="−" ${target<=Number(climateState.attributes.min_temp)?'disabled':''}>−</button> ${escape(format(target,1,this.lang))} ${escape(unitTemp)} <button type="button" data-cabin-temp="1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="+" ${target>=Number(climateState.attributes.max_temp)?'disabled':''}>+</button></span>`:''}</div><div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px">${climateButtons.filter(([key])=>key==='all_off'?this.cabinPowerEntities(climate).length:key==='front_defrost_entity'?frontDefrost:climate[key]).map(([key,icon,label])=>{const entity=(key==='front_defrost_entity'?frontDefrost:climate[key])||'',defrost=key==='front_defrost_entity'||key==='defrost_entity',value=defrost&&entity.startsWith('climate.')?(this.state[entity]?.attributes?.preset_mode==='defrost'?'on':'off'):this.state[entity]?.state,activeColor=value==='on'?({maximum_heating_entity:'var(--error-color,#ef4444)',maximum_cooling_entity:'var(--info-color,#38bdf8)',front_defrost_entity:'#eab308',defrost_entity:'#eab308'})[key]:undefined;return `${key==='all_off'?'<span aria-hidden="true" style="flex-basis:100%;height:0"></span>':''}<button type="button" data-cabin-action="${escape(key)}" data-cabin-block="${escape(block.id)}" data-cabin-target="${escape(entity)}" style="display:inline-flex;align-items:center;gap:4px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:${activeColor||'var(--primary-text-color)'};${activeColor?'border-color:'+activeColor:''}" aria-label="${escape(this.t(label))}"><ha-icon icon="${icon}"></ha-icon>${escape(this.t(label))}${!defrost&&value&&!['unknown','unavailable'].includes(value)?` · ${escape(value)}`:''}</button>`;}).join('')}</div></div>`:'';
+    const cabinPanel=Object.entries(climate).some(([key,value])=>key.endsWith('_entity')&&Boolean(value))?`<div class="cabin-climate" style="padding:8px 12px;text-align:center"><div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap">${current!==null?`<span>${this.t('Temperatura interior')}: ${escape(format(current,1,this.lang))} ${escape(unitTemp)}</span>`:''}${target!==null?`<span>${this.t('Temperatura objetivo')}: <button type="button" data-cabin-temp="-1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="−" ${target<=Number(climateState.attributes.min_temp)?'disabled':''}>−</button> ${escape(format(target,1,this.lang))} ${escape(unitTemp)} <button type="button" data-cabin-temp="1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="+" ${target>=Number(climateState.attributes.max_temp)?'disabled':''}>+</button></span>`:''}</div><div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px">${climateButtons.filter(([key])=>key==='all_off'?this.cabinPowerEntities(climate).length:key==='front_defrost_entity'?frontDefrost:climate[key]).map(([key,icon,label])=>{const entity=(key==='front_defrost_entity'?frontDefrost:climate[key])||'',defrost=key==='front_defrost_entity'||key==='defrost_entity',value=defrost&&entity.startsWith('climate.')?(this.state[entity]?.attributes?.preset_mode==='defrost'?'on':'off'):this.state[entity]?.state,activeColor=value==='on'?({maximum_heating_entity:'var(--error-color,#ef4444)',maximum_cooling_entity:'var(--info-color,#38bdf8)',front_defrost_entity:'#eab308',defrost_entity:'#eab308'})[key]:undefined;return `${key==='all_off'?'<span aria-hidden="true" style="flex-basis:100%;height:0"></span>':''}<button type="button" data-cabin-action="${escape(key)}" data-cabin-block="${escape(block.id)}" data-cabin-target="${escape(entity)}" style="display:inline-flex;align-items:center;gap:4px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:${activeColor||'var(--primary-text-color)'};${activeColor?'border-color:'+activeColor:''}" aria-label="${escape(this.t(label))}"><ha-icon icon="${icon}"></ha-icon>${escape(this.t(label))}</button>`;}).join('')}</div></div>`:'';
     const bodyStatus=(key,label,path,onStates,color)=>{
       const id=climate[key];if(!id)return '';
       const state=String(this.state[id]?.state??'unknown').toLowerCase();
@@ -318,8 +318,7 @@ export class VEBuilderCard extends HTMLElement {
     const chargePortPaths={rear_right:'M232 245 L232 258',rear_left:'M128 245 L128 258',front_right:'M232 92 L232 105',front_left:'M128 92 L128 105',front_center:'M173 38 H187',rear_center:'M173 327 H187'};
     const bodyStatuses=bodyStatus('headlights_entity','Luces delanteras','M138 61 Q147 49 159 48 M201 48 Q213 49 222 61',['on'],'#fef3c7')+
       bodyStatus('rear_lights_entity','Luces traseras','M138 304 Q180 322 222 304',['on'],'#ef4444')+
-      bodyStatus('charge_port_entity','Puerto de carga',chargePortPaths[block.vehicle_charge_port_position]||chargePortPaths.rear_right,['on','open'],'#38bdf8')+
-      bodyStatus('lock_entity','Cierre centralizado','M330 180 h12 v9 h-12 z M332 180 v-4 a4 4 0 0 1 8 0 v4',['locked'],'#22c55e');
+      bodyStatus('charge_port_entity','Puerto de carga',chargePortPaths[block.vehicle_charge_port_position]||chargePortPaths.rear_right,['on','open'],'#38bdf8');
     const gear=block.gear_entity?stateText(this.state[block.gear_entity],{},this.lang):'';
     const gearSvg=block.gear_entity?`<g class="gear-position" role="button" tabindex="0" data-entity="${escape(block.gear_entity)}" aria-label="${escape(this.t('Marcha')+': '+gear)}"><text x="180" y="155" class="unit">${escape(this.label(block.gear_name)||this.t('Marcha'))}</text><text x="180" y="183" class="gear-value">${escape(gear)}</text></g>`:'';
     if(photoBody){
@@ -470,22 +469,51 @@ export class VEBuilderCard extends HTMLElement {
       catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
       finally{this._cabinActionPending=false;}
     }));
-    this.shadowRoot.querySelectorAll('[data-cabin-action]').forEach(el=>el.addEventListener('click',async()=>{
-      if(el.dataset.cabinAction==='all_off'){await this.turnOffCabin(el.dataset.cabinBlock);return;}
-      const id=el.dataset.cabinTarget,key=el.dataset.cabinAction,domain=id.split('.')[0],st=this.state[id];
-      if(!st||st.state==='unavailable'||(domain==='switch'&&st.state==='unknown'))return;
-      let service;
-      const frontPreset=domain==='climate'&&key==='front_defrost_entity';
-      if(frontPreset)service='set_preset_mode';
-      else if(domain==='switch')service=key==='climate_entity'||st.state==='on'?'turn_off':'turn_on';
-      else if(domain==='button')service='press';
-      else{this.moreInfo(id);return;}
-      if(this._cabinActionPending)return;
-      this._cabinActionPending=true;
-      try{await this._hass.callService(domain,service,{entity_id:id,...(frontPreset?{preset_mode:st.attributes?.preset_mode==='defrost'?'none':'defrost'}:{})});}
-      catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
-      finally{this._cabinActionPending=false;}
-    }));
+    this.shadowRoot.querySelectorAll('[data-cabin-action]').forEach(el=>{
+      const target=el.dataset.cabinTarget;
+      let timer,pointer,longPress=false;
+      const cancelPress=()=>{clearTimeout(timer);pointer=undefined;};
+      const openEntity=()=>{
+        cancelPress();
+        if(!el.isConnected)return;
+        longPress=true;
+        this.moreInfo(target);
+      };
+      if(target){
+        el.addEventListener('pointerdown',event=>{
+          if(!event.isPrimary||event.button!==0)return;
+          cancelPress();
+          longPress=false;
+          pointer={id:event.pointerId,x:event.clientX,y:event.clientY};
+          timer=setTimeout(openEntity,600);
+        });
+        el.addEventListener('pointermove',event=>{
+          if(pointer?.id===event.pointerId&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>10)cancelPress();
+        });
+        for(const type of ['pointerup','pointercancel','pointerleave'])el.addEventListener(type,cancelPress);
+        el.addEventListener('contextmenu',event=>{
+          event.preventDefault();
+          if(!longPress)openEntity();
+        });
+      }
+      el.addEventListener('click',async event=>{
+        if(longPress&&event.detail!==0){longPress=false;return;}
+        if(el.dataset.cabinAction==='all_off'){await this.turnOffCabin(el.dataset.cabinBlock);return;}
+        const id=el.dataset.cabinTarget,key=el.dataset.cabinAction,domain=id.split('.')[0],st=this.state[id];
+        if(!st||st.state==='unavailable'||(domain==='switch'&&st.state==='unknown'))return;
+        let service;
+        const frontPreset=domain==='climate'&&key==='front_defrost_entity';
+        if(frontPreset)service='set_preset_mode';
+        else if(domain==='switch')service=key==='climate_entity'||st.state==='on'?'turn_off':'turn_on';
+        else if(domain==='button')service='press';
+        else{this.moreInfo(id);return;}
+        if(this._cabinActionPending)return;
+        this._cabinActionPending=true;
+        try{await this._hass.callService(domain,service,{entity_id:id,...(frontPreset?{preset_mode:st.attributes?.preset_mode==='defrost'?'none':'defrost'}:{})});}
+        catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
+        finally{this._cabinActionPending=false;}
+      });
+    });
     this.shadowRoot.querySelectorAll('[data-cabin-heat]').forEach(el=>{
       const heat=el.dataset.cabinHeat,cool=el.dataset.cabinCool;
       let timer,pointer,longPress=false;
