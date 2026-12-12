@@ -387,34 +387,8 @@ export class VEBuilderEditor extends HTMLElement {
         const box=this.panel(body,block.id+'-body-'+key,label);
         this.form(box,{...block.body_parts[key]},[entity('entity'),text('name'),text('attribute_path'),text('open_below'),text('open_value'),text('closed_value')],patch=>{block.body_parts[key]={...block.body_parts[key],...patch};this.emit();});
       }
-      const appearance=this.panel(panel,block.id+'-vehicle-appearance','Carrocería');
-      const profiles=[['auto','Automática',52,124],['reference','Vista fotográfica',65,130],['classic','Clásica',52,124],['suv','SUV / Crossover',65,130],['sedan','Berlina',55,140],['compact','Compacto',58,112]];
-      const gallery=document.createElement('div');gallery.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:8px 0';
-      for(const [id,label,w,h] of profiles){
-        const button=document.createElement('button');button.type='button';button.setAttribute('aria-pressed',String((block.vehicle_body_style||'auto')===id));
-        button.style.cssText='display:grid;justify-items:center;gap:4px;padding:8px;border:1px solid var(--divider-color);border-radius:10px;background:var(--card-background-color);color:var(--primary-text-color);cursor:pointer';
-        if((block.vehicle_body_style||'auto')===id)button.style.border='2px solid var(--primary-color)';
-        const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 120 160');svg.setAttribute('width','76');svg.setAttribute('height','100');svg.setAttribute('aria-hidden','true');
-        const rect=(x,y,width,height,rx,fill)=>{const el=document.createElementNS(ns,'rect');for(const [k,v] of Object.entries({x,y,width,height,rx,fill}))el.setAttribute(k,String(v));svg.append(el);};
-        for(const side of [-1,1])for(const axle of [-1,1])rect(60+side*w/2-5,80+axle*h*.29-11,10,22,4,'#343a43');
-        rect(60-w/2,80-h/2,w,h,22,id==='classic'?'#697580':'#aab5bf');rect(60-w*.35,80-h*.27,w*.7,h*.15,6,'#263641');rect(60-w*.3,80-h*.09,w*.6,h*.37,6,'#34434e');
-        for(const side of [-1,1])for(const j of [0,1])rect(60+side*w*.16-6,80-h*.06+j*h*.17,12,h*.13,4,'#83919d');
-        rect(60-w*.3,80+h*.32,w*.6,5,2,'#64748b');
-        const name=document.createElement('span');name.textContent=this.t(label);button.append(svg,name);gallery.append(button);
-        button.addEventListener('click',()=>{block.vehicle_body_style=id;for(const child of gallery.children){child.setAttribute('aria-pressed',String(child===button));child.style.border=child===button?'2px solid var(--primary-color)':'1px solid var(--divider-color)';}this.emit();});
-      }
-      appearance.append(gallery);
+      const appearance=this.panel(panel,block.id+'-vehicle-appearance','Mapa del vehículo');
       this.form(appearance,{vehicle_seat_layout:'auto',vehicle_steering_side:'left',vehicle_charge_port_position:'rear_right',...block},[select('vehicle_seat_layout',{auto:'Solo asientos configurados',two:'2 plazas',four:'4 plazas (2 + 2)',five:'5 plazas (2 + 3)'}),select('vehicle_steering_side',{left:'Izquierda',right:'Derecha'}),select('vehicle_charge_port_position',{rear_right:'Trasera derecha',rear_left:'Trasera izquierda',front_right:'Delantera derecha',front_left:'Delantera izquierda',front_center:'Frontal central',rear_center:'Trasera central'})],patch=>{Object.assign(block,patch);this.emit();});
-      const palette={silver:'#a7b3bf',white:'#ffffff',black:'#202830',blue:'#326da5',red:'#ad3541'};
-      const colorRow=document.createElement('div');colorRow.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0';
-      const picker=document.createElement('input');picker.type='color';picker.setAttribute('aria-label',this.t('Color de la carrocería'));picker.value=/^#[0-9a-f]{6}$/i.test(block.vehicle_body_color||'')?block.vehicle_body_color:palette[block.vehicle_body_color]||palette.silver;
-      const hex=document.createElement('input');hex.type='text';hex.maxLength=7;hex.value=picker.value;hex.setAttribute('aria-label','HEX');hex.style.cssText='width:90px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);padding:8px;border-radius:6px';
-      const saveColor=value=>{if(!/^#[0-9a-f]{6}$/i.test(value))return;picker.value=value;hex.value=value;block.vehicle_body_color=value;this.emit();};
-      picker.addEventListener('input',()=>{hex.value=picker.value;});picker.addEventListener('change',()=>saveColor(picker.value));hex.addEventListener('change',()=>saveColor(hex.value));
-      colorRow.append(picker,hex);
-      for(const value of [...Object.values(palette),'#387348','#d18b36']){const swatch=document.createElement('button');swatch.type='button';swatch.setAttribute('aria-label',value);swatch.style.cssText='width:28px;height:28px;border-radius:50%;border:1px solid var(--divider-color);background:'+value;swatch.addEventListener('click',()=>saveColor(value));colorRow.append(swatch);}
-      const reset=document.createElement('button');reset.type='button';reset.textContent=this.t('Restaurar color predeterminado');reset.addEventListener('click',()=>{delete block.vehicle_body_color;picker.value=palette.silver;hex.value=palette.silver;this.emit();});appearance.append(colorRow,reset);
-
       const cabin=this.panel(panel,block.id+'-cabin-climate','Climatización');
       const cabinLabels={headlights_entity:'Luces delanteras',rear_lights_entity:'Luces traseras',charge_port_entity:'Puerto de carga',climate_entity:'Climatizador',maximum_heating_entity:'Calefacción máxima',maximum_cooling_entity:'Refrigeración máxima',front_defrost_entity:'Desempañar delantero',defrost_entity:'Desempañar trasero',temperature_entity:'Temperatura interior',steering_entity:'Volante calefactable',driver_heating_entity:'Calefacción asiento conductor',driver_ventilation_entity:'Ventilación asiento conductor',passenger_heating_entity:'Calefacción asiento acompañante',passenger_ventilation_entity:'Ventilación asiento acompañante',rear_center_heating_entity:'Calefacción asiento trasero central (5 plazas)',rear_center_ventilation_entity:'Ventilación asiento trasero central (5 plazas)',rear_left_heating_entity:'Calefacción asiento trasero izquierdo',rear_right_heating_entity:'Calefacción asiento trasero derecho',rear_left_ventilation_entity:'Ventilación asiento trasero izquierdo',rear_right_ventilation_entity:'Ventilación asiento trasero derecho'};
       const cabinDomains={headlights_entity:['light','switch','binary_sensor','sensor'],rear_lights_entity:['light','switch','binary_sensor','sensor'],charge_port_entity:['cover','binary_sensor','sensor','switch'],climate_entity:['climate','switch'],maximum_heating_entity:['switch','button'],maximum_cooling_entity:['switch','button'],front_defrost_entity:['switch'],defrost_entity:['switch','button'],temperature_entity:['sensor','climate']};
