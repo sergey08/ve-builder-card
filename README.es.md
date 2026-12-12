@@ -10,7 +10,7 @@ Crea tu propio panel del vehículo en Home Assistant. Combina información del c
 
 ## Novedades de la 1.10.0 · Mapa y climatización
 
-El mapa añade vistas fotográfica, SUV, berlina, compacta y clásica. Muestra puertas, ventanillas, capó, maletero, presiones y marcha cuando se configuran sus entidades. Cada apertura se resalta por separado. El indicador de la toma de carga es informativo.
+El mapa utiliza una vista fotográfica. Muestra puertas, ventanillas, capó, maletero, presiones y marcha cuando se configuran sus entidades. Cada apertura se resalta por separado. El indicador de la toma de carga es informativo.
 
 Desde el editor puedes configurar la temperatura del habitáculo, la calefacción, la refrigeración, el desempañado delantero y trasero, el volante calefactable y la calefacción o ventilación de los asientos. Los controles y niveles disponibles dependen de tus entidades de Home Assistant. **Apagar todo** desactiva los controles configurados del habitáculo.
 

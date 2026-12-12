@@ -27,7 +27,7 @@ test('distributed bundle renders configured cards with real state data',()=>{
   assert.match(card.shadowRoot.innerHTML,/Test car/);
   if(block.type==='power'){assert.match(card.shadowRoot.innerHTML,/class="power-panel"/);assert.match(card.shadowRoot.innerHTML,/class="power-detail /);}
   if(block.type==='modes')assert.match(card.shadowRoot.innerHTML,/mode-active/);
-  if(block.type==='tyres'){assert.match(card.shadowRoot.innerHTML,/state-open/);assert.match(card.shadowRoot.innerHTML,/rotate\(55/);assert.match(card.shadowRoot.innerHTML,/>P<\/text>/);assert.doesNotMatch(card.shadowRoot.innerHTML,/<div class="body-status">/);card.hass={language:'en',states:{'binary_sensor.door':{state:'off',attributes:{}},'sensor.gear':{state:'P',attributes:{}}}};assert.doesNotMatch(card.shadowRoot.innerHTML,/<g class="body-part /);}
+  if(block.type==='tyres'){assert.match(card.shadowRoot.innerHTML,/data-entity="binary_sensor\.door"/);assert.match(card.shadowRoot.innerHTML,/clip-path="url\(#reference-/);assert.match(card.shadowRoot.innerHTML,/>P<\/text>/);assert.doesNotMatch(card.shadowRoot.innerHTML,/<div class="body-status">/);card.hass={language:'en',states:{'binary_sensor.door':{state:'off',attributes:{}},'sensor.gear':{state:'P',attributes:{}}}};assert.doesNotMatch(card.shadowRoot.innerHTML,/data-entity="binary_sensor\.door"/);}
   if(block.type==='start')assert.match(card.shadowRoot.innerHTML,/compact-value/);
  }
 });
@@ -51,7 +51,7 @@ test('all six body openings render only confirmed open states and escape gear te
   const body_parts=Object.fromEntries(keys.map(k=>[k,{entity:'binary_sensor.'+k}]));
   const states=Object.fromEntries(keys.map(k=>['binary_sensor.'+k,{state:value}]));states['sensor.gear']={state:'<P>'};
   const card=new Card();card.setConfig({blocks:[{id:'map',type:'tyres',positions:{},body_parts,gear_entity:'sensor.gear'}]});card.hass={language:'en',states};
-  assert.equal((card.shadowRoot.innerHTML.match(/<g class="body-part /g)??[]).length,value==='on'?6:0);
+  assert.equal((card.shadowRoot.innerHTML.match(/data-entity="binary_sensor\.[^"]+"/g)??[]).length,value==='on'?6:0);
   assert.ok(card.shadowRoot.innerHTML.includes('&lt;P&gt;'));assert.ok(!card.shadowRoot.innerHTML.includes('>NaN<'));
  }
 });
@@ -416,5 +416,5 @@ test('shared window positions produce separate outlines and opening alerts', asy
   const card = new (registry.get('ve-builder-card'))();
   card.setConfig(config);
   card.hass = {language:'es',states};
-  assert.equal((card.shadowRoot.innerHTML.match(/class="window-outline"/g) || []).length,2);
+  assert.equal((card.shadowRoot.innerHTML.match(/data-entity="cover\.car_windows"/g) || []).length,2);
 });
