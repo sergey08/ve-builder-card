@@ -1,6 +1,12 @@
 import {translate} from './i18n.js';
-export const VERSION = '1.10.1';
-export const TYPES = {start:'Inicio con imagen', fields:'Datos y sensores', modes:'Botones de selección', battery:'Batería', power:'Potencia de carga', limits:'Controles deslizantes', actions:'Botones de acciones', map:'Mapa de ubicación', expenses:'Gastos y ahorro', tyres:'Estado del vehículo'};
+export const VERSION = '1.11.0-beta.1';
+export const VEHICLE_STATISTICS={
+  distance_entity:'Distancia recorrida',
+  charged_entity:'Energía cargada',
+  solar_entity:'Carga solar',
+  cost_entity:'Coste de carga'
+};
+export const TYPES = {start:'Inicio con imagen', fields:'Datos y sensores', modes:'Botones de selección', battery:'Batería', power:'Potencia de carga', limits:'Controles deslizantes', actions:'Botones de acciones', map:'Mapa de ubicación', expenses:'Gastos y ahorro', tyres:'Estado del vehículo',statistics:'Estadísticas'};
 export const BLOCK_DESCRIPTIONS = {"start": "Imagen del coche, datos destacados y estado de carga.", "fields": "Valores de sensores, información y barras de progreso.", "battery": "Nivel de batería y controles de carga.", "modes": "Opciones con estado activo o inactivo, como los modos de carga.", "power": "Potencia real de carga, escala y datos relacionados.", "limits": "Ajustes numéricos mediante input_number, como límites de carga.", "actions": "Interruptores, cerraduras y acciones mediante botones.", "map": "Posición y recorrido del vehículo sobre un mapa.", "expenses": "Precios de referencia, costes y ahorros por periodos.", "tyres": "Diagrama con neumáticos, puertas, capó, maletero y marcha."};
 export const POSITIONS = {front_left:'Delantera izquierda', front_right:'Delantera derecha', rear_left:'Trasera izquierda', rear_right:'Trasera derecha'};
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? `ve-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -72,7 +78,8 @@ export const CARD_SECTIONS={
   car:{label:'Coche y acciones',icon:'mdi:car',description:'Imagen del coche, botones de acción y ubicación GPS.'},
   map:{label:'Mapa del coche',icon:'mdi:tire',description:'Esquema del vehículo con neumáticos y aperturas.'},
   battery:{label:'Batería',icon:'mdi:battery-charging',description:'Nivel de carga, precalentamiento, modos y límites.'},
-  expenses:{label:'Gastos y ahorro',icon:'mdi:cash-multiple',description:'Costes, ahorros y fuentes de carga.'}
+  expenses:{label:'Gastos y ahorro',icon:'mdi:cash-multiple',description:'Costes, ahorros y fuentes de carga.'},
+  statistics:{label:'Estadísticas',icon:'mdi:chart-bar',description:'Histórico de distancia, carga y coste.'}
 };
 
 export function cardSectionBlocks(selection,lang='es'){
@@ -96,6 +103,7 @@ export function cardSectionBlocks(selection,lang='es'){
     diagram.title=translate(CARD_SECTIONS.map.label,lang);
     blocks.push(diagram);
   }
+  if(selection.includes('statistics'))blocks.push(translatedBlock('statistics',lang));
   if(selection.includes('expenses'))blocks.push(...templateBlocks('expenses',lang));
   return blocks;
 }

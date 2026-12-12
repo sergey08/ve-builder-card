@@ -1,6 +1,6 @@
 import {STATUS_TYPES,newVehicleStatus,vehicleStatusValues} from './vehicle-status.js';
 import {language,translate,translateSchema,standardLabel} from './i18n.js';
-import {TYPES,POSITIONS,clone,normalize,newBlock,newField,uid,chargingModeTap,validate,CARD_SECTIONS,cardSectionBlocks,BODY_PARTS,valueSeverity,CHARGING_SOURCES} from './core.js';
+import {TYPES,POSITIONS,clone,normalize,newBlock,newField,uid,chargingModeTap,validate,CARD_SECTIONS,cardSectionBlocks,BODY_PARTS,valueSeverity,CHARGING_SOURCES,VEHICLE_STATISTICS} from './core.js';
 
 import {isBatteryBlock,batterySources} from './battery.js';
 
@@ -401,6 +401,12 @@ export class VEBuilderEditor extends HTMLElement {
       const gear=this.panel(panel,block.id+'-gear','Marcha');
       this.form(gear,block,[entity('gear_entity'),text('gear_name')],patch=>{Object.assign(block,patch);this.emit();});
 
+    }else if(block.type==='statistics'){
+      const form=this.form(panel,block.statistics??{},Object.keys(VEHICLE_STATISTICS).map(key=>entity(key,'sensor')),patch=>{
+        block.statistics={...block.statistics,...patch};
+        this.emit();
+      });
+      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]);
     }else if(block.type==='expenses'){
       const sources=this.panel(panel,block.id+'-charging-sources','Fuentes de carga');
       const sourceLabels={total_entity:'Total (W o kWh)',vehicle_battery_entity:'Batería del vehículo',...Object.fromEntries(Object.entries(CHARGING_SOURCES).map(([key,[label]])=>[key,label]))};

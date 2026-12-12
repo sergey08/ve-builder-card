@@ -3,7 +3,7 @@ import {plainFieldStyles} from './styles.js';
 import {vehicleStatus,vehicleStatusStyles} from './vehicle-status.js';
 import {vehicleRain,rainStyles} from './rain.js';
 import {language,translate,standardLabel} from './i18n.js';
-import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice} from './core.js';
+import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
 import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles} from './battery.js';
 import './editor.js';
@@ -406,10 +406,71 @@ export class VEBuilderCard extends HTMLElement {
   }
   limits(block){return `<div class="charge-limits">${(block.fields??[]).map(f=>{const state=this.state[f.entity],a=state?.attributes??{},value=number(state?.state),valid=!f.read_only&&value!==null&&number(a.min)!==null&&number(a.max)!==null&&a.max>a.min;return `<label class="limit-row ${this.severity(f)}"><div class="limit-heading"><span>${escape(this.label(f.name)||a.friendly_name||this.t('Límite'))}</span><strong data-limit-label="${escape(f.id)}">${escape(stateText(state,f,this.lang))}</strong></div><input type="range" data-limit="${escape(f.id)}" aria-label="${escape(this.label(f.name)||this.t('Límite'))}" min="${escape(a.min??0)}" max="${escape(a.max??100)}" step="${escape(a.step??1)}" value="${escape(value??0)}" ${!valid?'disabled':''}/></label>`;}).join('')}</div>`;}
   allFields(){return (this.config.blocks??[]).flatMap(b=>[...(b.fields??[]),...(b.prices??[]),...(b.groups??[]).flatMap(g=>g.fields??[]),...(isBatteryBlock(b)?[batteryVehicleLimitField(b)].filter(Boolean):[])]);}
+  syncVehicleStatistics(){
+    const blocks=this.config.blocks.filter(block=>block.type==='statistics');
+    if(!blocks.length||typeof this._hass.callWS!=='function')return;
+    this._vehicleStatistics??=new Map();
+    const cache=this._vehicleStatistics;
+    const zone=this._hass.config?.time_zone||Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const date=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});
+    const today=date.format(new Date());
+    const end=Date.parse(today+'T00:00:00Z');
+    const dayMs=86400000;
+    for(const block of blocks){
+      const ids=[...new Set(Object.keys(VEHICLE_STATISTICS).map(key=>block.statistics?.[key]).filter(Boolean))];
+      if(!ids.length){cache.delete(block.id);continue;}
+      const days=this._statisticsPeriods?.get(block.id)??7;
+      const key=JSON.stringify([today,zone,days,ids]);
+      const old=cache.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const dates=Array.from({length:days},(_,index)=>new Date(end-(days-index)*dayMs).toISOString().slice(0,10));
+      const entry={key,dates,loading:true};
+      cache.set(block.id,entry);
+      this._dirty=true;
+      const finish=(data,error=false)=>{
+        if(cache.get(block.id)!==entry)return;
+        Object.assign(entry,{data,error,loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      };
+      this._hass.callWS({
+        type:'recorder/statistics_during_period',statistic_ids:ids,period:'day',types:['change'],
+        start_time:new Date(end-(days+1)*dayMs).toISOString(),end_time:new Date().toISOString(),
+      }).then(result=>finish(Object.fromEntries(ids.map(id=>[id,new Map(
+        (result[id]??[]).filter(row=>Number.isFinite(row.change)).map(row=>[date.format(new Date(row.start)),row.change])
+      )])))).catch(()=>finish({},true));
+    }
+  }
+  vehicleStatistics(block){
+    const settings=block.statistics??{};
+    const metrics=Object.entries(VEHICLE_STATISTICS).filter(([key])=>settings[key]);
+    if(!metrics.length)return `<p class="empty">${escape(this.t('Configura los sensores de estadísticas.'))}</p>`;
+    const entry=this._vehicleStatistics?.get(block.id);
+    const days=this._statisticsPeriods?.get(block.id)??7;
+    const control=`<label style="display:block;padding:0 12px 8px">${escape(this.t('Días completos'))} <select data-statistics-period="${escape(block.id)}"><option value="7" ${days===7?'selected':''}>7</option><option value="30" ${days===30?'selected':''}>30</option></select></label>`;
+    if(!entry||entry.loading||entry.error)return control+`<p class="empty" role="status">${escape(this.t(entry?.loading?'Cargando estadísticas…':'Estadísticas no disponibles.'))}</p>`;
+    return control+metrics.map(([key,label])=>{
+      const id=settings[key],series=entry.data[id],unit=this.state[id]?.attributes?.unit_of_measurement??'';
+      const readings=entry.dates.map(day=>series?.get(day));
+      const available=readings.filter(Number.isFinite);
+      const total=available.reduce((sum,value)=>sum+value,0);
+      const max=Math.max(0,...available.map(Math.abs));
+      const bars=entry.dates.map((day,index)=>{
+        const value=readings[index],valid=Number.isFinite(value);
+        const description=day+' · '+(valid?format(value,2,this.lang)+' '+unit:this.t('Sin datos'));
+        const height=valid&&max?Math.max(2,Math.abs(value)/max*100):2;
+        return `<rect x="${index*12+1}" y="${100-height}" width="10" height="${height}" rx="1" fill="${valid?'var(--primary-color)':'var(--divider-color)'}"><title>${escape(description)}</title></rect>`;
+      }).join('');
+      return `<div style="padding:6px 12px 12px"><strong>${escape(this.t(label))}</strong> · ${available.length?escape(format(total,2,this.lang)+' '+unit):escape(this.t('Sin datos'))}
+        <svg style="display:block;width:100%;height:46px;margin-top:5px" viewBox="0 0 ${days*12} 100" preserveAspectRatio="none" role="img" aria-label="${escape(this.t(label))}">${bars}</svg>
+        <small style="display:flex;justify-content:space-between"><span>${entry.dates[0]}</span><span>${entry.dates.at(-1)}</span></small></div>`;
+    }).join('');
+  }
   render(){
     if(!this._hass||!this.config)return;
     // HA state objects are immutable: compare only entities used by this card.
     if(this._editingSlider||this._batteryConfirm)return;
+    this.syncVehicleStatistics();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
     const unchanged=!this._dirty&&this._renderLanguage===this.lang&&this._renderUser===this._hass.user&&this._renderStates?.length===states.length&&states.every((state,i)=>state===this._renderStates[i]);
@@ -433,7 +494,7 @@ export class VEBuilderCard extends HTMLElement {
     const renderSection=block=>{
       if(block.type==='actions'&&!block.fields?.some(field=>field.entity))return '';
       if(block.type==='map'&&!block.entity)return '';
-      let content='';if(sources.has(block)){content=renderBattery(this,block,sources.get(block),renderSection);}else switch(block.type){case'start':content=this.start(block);break;case'fields':content=this.fields(block.fields);break;case'power':content=this.power(block);break;case'modes':case'actions':content=this.controls(block);break;case'limits':content=this.limits(block);break;case'tyres':content=this.tyres(block);break;case'expenses':content=this.expenses(block);break;case'map':content=`<div data-map="${escape(block.id)}"></div>`;break;default:content=`<p class="empty">${this.t('Bloque no compatible.')}</p>`;}
+      let content='';if(sources.has(block)){content=renderBattery(this,block,sources.get(block),renderSection);}else switch(block.type){case'start':content=this.start(block);break;case'fields':content=this.fields(block.fields);break;case'power':content=this.power(block);break;case'modes':case'actions':content=this.controls(block);break;case'limits':content=this.limits(block);break;case'tyres':content=this.tyres(block);break;case'expenses':content=this.expenses(block);break;case'statistics':content=this.vehicleStatistics(block);break;case'map':content=`<div data-map="${escape(block.id)}"></div>`;break;default:content=`<p class="empty">${this.t('Bloque no compatible.')}</p>`;}
       const title=sources.has(block)&&(!block.title||block.type==='modes'&&standardLabel(block.title,'es')==='Modos de carga')?this.t('Batería'):this.label(block.title);
       const freshness=this.blockFreshness(block);return `<section class="${freshness.status==='stale'?'data-stale':''}" data-block="${escape(block.id)}">${title?`<header>${escape(title)}</header>`:''}${this.freshnessBadge(block,freshness)}${content}${this.label(block.note)?`<footer>${escape(this.label(block.note))}</footer>`:''}</section>`;};
     const body=blocks.filter(block=>!embedded.has(block)).map(renderSection).join('');
@@ -463,6 +524,12 @@ export class VEBuilderCard extends HTMLElement {
       try{await this._hass.callService('climate','set_temperature',{entity_id:id,temperature});}
       catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
       finally{this._cabinActionPending=false;}
+    }));
+    this.shadowRoot.querySelectorAll('[data-statistics-period]').forEach(select=>select.addEventListener('change',()=>{
+      this._statisticsPeriods??=new Map();
+      this._statisticsPeriods.set(select.dataset.statisticsPeriod,select.value==='30'?30:7);
+      this._dirty=true;
+      this.render();
     }));
     this.shadowRoot.querySelectorAll('[data-cabin-action]').forEach(el=>{
       const target=el.dataset.cabinTarget;
