@@ -13,3 +13,8 @@ jobs:
       - run: npm run check
       - run: node --check dist/ve-builder-card.js
       - run: git diff --exit-code -- dist/
+      - name: Audit dependencies and generate SBOM
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+          npm sbom --sbom-format=cyclonedx > ve-builder-card.sbom.cdx.json
