@@ -120,7 +120,7 @@ Estas imágenes corresponden a una configuración real del XPeng G6 en Home Assi
 
 **Estado del vehículo**
 
-<img src="assets/screenshots/vehicle-status-2026.png" alt="Mapa del vehículo con presiones de neumáticos y marcha" width="300">
+<img src="assets/screenshots/vehicle-status-110-es.webp" alt="Mapa del vehículo con presiones y controles de climatización" width="300">
 
 Presiones de las cuatro ruedas, marcha y consejos según las condiciones.
 
