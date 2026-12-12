@@ -2209,6 +2209,8 @@ Object.assign(EN,{
   "Calentar": "Heat",
   "Enfriar": "Cool",
   "Apagar todo": "Turn everything off",
+  "Desempañar delantero": "Front defrost",
+  "Desempañar trasero": "Rear defrost",
   "Apagar": "Turn off",
   "Luces delanteras": "Headlights",
   "Luces traseras": "Rear lights",
@@ -2359,6 +2361,8 @@ for(const [key,labels] of Object.entries({
     "Arrefecer",
     "Koelen"
   ],
+  "Desempañar delantero": ["Frontscheibenheizung", "Désembuage avant", "Sbrinamento anteriore", "Desembaciamento dianteiro", "Voorruitontwaseming"],
+  "Desempañar trasero": ["Heckscheibenheizung", "Désembuage arrière", "Sbrinamento posteriore", "Desembaciamento traseiro", "Achterruitverwarming"],
   "Apagar todo": ["Alles ausschalten", "Tout éteindre", "Spegni tutto", "Desligar tudo", "Alles uitschakelen"],
   "Apagar": [
     "Ausschalten",

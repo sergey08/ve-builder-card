@@ -2211,6 +2211,8 @@ Object.assign(EN,{
   "Calentar": "Heat",
   "Enfriar": "Cool",
   "Apagar todo": "Turn everything off",
+  "Desempañar delantero": "Front defrost",
+  "Desempañar trasero": "Rear defrost",
   "Apagar": "Turn off",
   "Luces delanteras": "Headlights",
   "Luces traseras": "Rear lights",
@@ -2361,6 +2363,8 @@ for(const [key,labels] of Object.entries({
     "Arrefecer",
     "Koelen"
   ],
+  "Desempañar delantero": ["Frontscheibenheizung", "Désembuage avant", "Sbrinamento anteriore", "Desembaciamento dianteiro", "Voorruitontwaseming"],
+  "Desempañar trasero": ["Heckscheibenheizung", "Désembuage arrière", "Sbrinamento posteriore", "Desembaciamento traseiro", "Achterruitverwarming"],
   "Apagar todo": ["Alles ausschalten", "Tout éteindre", "Spegni tutto", "Desligar tudo", "Alles uitschakelen"],
   "Apagar": [
     "Ausschalten",
@@ -2549,7 +2553,7 @@ for(const [key,labels] of Object.entries({
   ]
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
 
-const VERSION = '1.10.0-beta.7';
+const VERSION = '1.10.0-beta.8';
 const TYPES = {start:'Inicio con imagen', fields:'Datos y sensores', modes:'Botones de selección', battery:'Batería', power:'Potencia de carga', limits:'Controles deslizantes', actions:'Botones de acciones', map:'Mapa de ubicación', expenses:'Gastos y ahorro', tyres:'Estado del vehículo'};
 const BLOCK_DESCRIPTIONS = {"start": "Imagen del coche, datos destacados y estado de carga.", "fields": "Valores de sensores, información y barras de progreso.", "battery": "Nivel de batería y controles de carga.", "modes": "Opciones con estado activo o inactivo, como los modos de carga.", "power": "Potencia real de carga, escala y datos relacionados.", "limits": "Ajustes numéricos mediante input_number, como límites de carga.", "actions": "Interruptores, cerraduras y acciones mediante botones.", "map": "Posición y recorrido del vehículo sobre un mapa.", "expenses": "Precios de referencia, costes y ahorros por periodos.", "tyres": "Diagrama con neumáticos, puertas, capó, maletero y marcha."};
 const POSITIONS = {front_left:'Delantera izquierda', front_right:'Delantera derecha', rear_left:'Trasera izquierda', rear_right:'Trasera derecha'};
@@ -3440,8 +3444,8 @@ class VEBuilderEditor extends HTMLElement {
       const reset=document.createElement('button');reset.type='button';reset.textContent=this.t('Restaurar color predeterminado');reset.addEventListener('click',()=>{delete block.vehicle_body_color;picker.value=palette.silver;hex.value=palette.silver;this.emit();});appearance.append(colorRow,reset);
 
       const cabin=this.panel(panel,block.id+'-cabin-climate','Climatización');
-      const cabinLabels={headlights_entity:'Luces delanteras',rear_lights_entity:'Luces traseras',charge_port_entity:'Puerto de carga',lock_entity:'Cierre centralizado',climate_entity:'Climatizador',maximum_heating_entity:'Calefacción máxima',maximum_cooling_entity:'Refrigeración máxima',defrost_entity:'Desempañado',temperature_entity:'Temperatura interior',steering_entity:'Volante calefactable',driver_heating_entity:'Calefacción asiento conductor',driver_ventilation_entity:'Ventilación asiento conductor',passenger_heating_entity:'Calefacción asiento acompañante',passenger_ventilation_entity:'Ventilación asiento acompañante',rear_center_heating_entity:'Calefacción asiento trasero central (5 plazas)',rear_center_ventilation_entity:'Ventilación asiento trasero central (5 plazas)',rear_left_heating_entity:'Calefacción asiento trasero izquierdo',rear_right_heating_entity:'Calefacción asiento trasero derecho',rear_left_ventilation_entity:'Ventilación asiento trasero izquierdo',rear_right_ventilation_entity:'Ventilación asiento trasero derecho'};
-      const cabinDomains={headlights_entity:['light','switch','binary_sensor','sensor'],rear_lights_entity:['light','switch','binary_sensor','sensor'],charge_port_entity:['cover','binary_sensor','sensor','switch'],lock_entity:['lock','binary_sensor','sensor'],climate_entity:['climate','switch'],maximum_heating_entity:['switch','button'],maximum_cooling_entity:['switch','button'],defrost_entity:['switch','button'],temperature_entity:['sensor','climate']};
+      const cabinLabels={headlights_entity:'Luces delanteras',rear_lights_entity:'Luces traseras',charge_port_entity:'Puerto de carga',lock_entity:'Cierre centralizado',climate_entity:'Climatizador',maximum_heating_entity:'Calefacción máxima',maximum_cooling_entity:'Refrigeración máxima',front_defrost_entity:'Desempañar delantero',defrost_entity:'Desempañar trasero',temperature_entity:'Temperatura interior',steering_entity:'Volante calefactable',driver_heating_entity:'Calefacción asiento conductor',driver_ventilation_entity:'Ventilación asiento conductor',passenger_heating_entity:'Calefacción asiento acompañante',passenger_ventilation_entity:'Ventilación asiento acompañante',rear_center_heating_entity:'Calefacción asiento trasero central (5 plazas)',rear_center_ventilation_entity:'Ventilación asiento trasero central (5 plazas)',rear_left_heating_entity:'Calefacción asiento trasero izquierdo',rear_right_heating_entity:'Calefacción asiento trasero derecho',rear_left_ventilation_entity:'Ventilación asiento trasero izquierdo',rear_right_ventilation_entity:'Ventilación asiento trasero derecho'};
+      const cabinDomains={headlights_entity:['light','switch','binary_sensor','sensor'],rear_lights_entity:['light','switch','binary_sensor','sensor'],charge_port_entity:['cover','binary_sensor','sensor','switch'],lock_entity:['lock','binary_sensor','sensor'],climate_entity:['climate','switch'],maximum_heating_entity:['switch','button'],maximum_cooling_entity:['switch','button'],front_defrost_entity:['switch'],defrost_entity:['switch','button'],temperature_entity:['sensor','climate']};
       const cabinForm=this.form(cabin,block.cabin_climate??{},Object.keys(cabinLabels).map(key=>entity(key,cabinDomains[key]??['select','number','switch'])),patch=>{block.cabin_climate={...block.cabin_climate,...patch};this.emit();});
       cabinForm.computeLabel=field=>this.t(cabinLabels[field.name]);
       const climateSettings={mode_selection:'auto',heat_below:15,cool_above:23,...block.cabin_climate};
@@ -3864,7 +3868,7 @@ class VEBuilderCard extends HTMLElement {
   }
   cabinPowerEntities(climate){
     return [...new Set(Object.entries(climate).filter(([key,id])=>
-      /^(climate|maximum_heating|maximum_cooling|defrost|steering|(?:driver|passenger|rear_left|rear_center|rear_right)_(?:heating|ventilation))_entity$/.test(key)&&
+      /^(climate|maximum_heating|maximum_cooling|defrost|front_defrost|steering|(?:driver|passenger|rear_left|rear_center|rear_right)_(?:heating|ventilation))_entity$/.test(key)&&
       typeof id==='string'&&/^(climate|switch|select|number)\./.test(id)
     ).map(([,id])=>id))];
   }
@@ -3876,8 +3880,12 @@ class VEBuilderCard extends HTMLElement {
     let failed=false;
     try{
       for(const id of this.cabinPowerEntities(block.cabin_climate??{})){
-        if(this.cabinIsOff(id))continue;
         const state=this.state[id],domain=id.split('.')[0];
+        if(domain==='climate'&&state?.attributes?.preset_mode==='defrost'){
+          try{await this._hass.callService('climate','set_preset_mode',{entity_id:id,preset_mode:'none'});}
+          catch{failed=true;}
+        }
+        if(this.cabinIsOff(id))continue;
         try{
           if(domain==='climate'||domain==='switch')await this._hass.callService(domain,'turn_off',{entity_id:id});
           else if(domain==='number'&&Number(state?.attributes?.min)===0)await this._hass.callService(domain,'set_value',{entity_id:id,value:0});
@@ -4035,14 +4043,19 @@ class VEBuilderCard extends HTMLElement {
     const climateState=this.state[climate.climate_entity],temperatureState=this.state[climate.temperature_entity];
     const current=number(temperatureState?.attributes?.current_temperature??temperatureState?.state??climateState?.attributes?.current_temperature),target=number(climateState?.attributes?.temperature);
     const unitTemp=temperatureState?.attributes?.unit_of_measurement||this._hass?.config?.unit_system?.temperature||'°C';
-    const climateButtons=[['maximum_heating_entity','mdi:fire','Calentar'],['maximum_cooling_entity','mdi:snowflake','Enfriar'],['all_off','mdi:power','Apagar todo'],['defrost_entity','mdi:car-defrost-front','Desempañado']];
-    const cabinPanel=Object.entries(climate).some(([key,value])=>key.endsWith('_entity')&&Boolean(value))?`<div class="cabin-climate" style="padding:8px 12px;text-align:center"><div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap">${current!==null?`<span>${this.t('Temperatura interior')}: ${escape(format(current,1,this.lang))} ${escape(unitTemp)}</span>`:''}${target!==null?`<span>${this.t('Temperatura objetivo')}: <button type="button" data-cabin-temp="-1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="−" ${target<=Number(climateState.attributes.min_temp)?'disabled':''}>−</button> ${escape(format(target,1,this.lang))} ${escape(unitTemp)} <button type="button" data-cabin-temp="1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="+" ${target>=Number(climateState.attributes.max_temp)?'disabled':''}>+</button></span>`:''}</div><div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px">${climateButtons.filter(([key])=>key==='all_off'?this.cabinPowerEntities(climate).length:climate[key]).map(([key,icon,label])=>{const entity=climate[key]||'',value=this.state[entity]?.state,activeColor=value==='on'?({maximum_heating_entity:'var(--error-color,#ef4444)',maximum_cooling_entity:'var(--info-color,#38bdf8)'})[key]:undefined;return `<button type="button" data-cabin-action="${escape(key)}" data-cabin-block="${escape(block.id)}" data-cabin-target="${escape(entity)}" style="display:inline-flex;align-items:center;gap:4px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:${activeColor||'var(--primary-text-color)'};${activeColor?'border-color:'+activeColor:''}" aria-label="${escape(this.t(label))}"><ha-icon icon="${icon}"></ha-icon>${escape(this.t(label))}${value&&!['unknown','unavailable'].includes(value)?` · ${escape(value)}`:''}</button>`;}).join('')}</div></div>`:'';
+    const presets=climateState?.attributes?.preset_modes;
+    const frontDefrost=climate.front_defrost_entity||
+      (presets?.includes('defrost')&&presets.includes('none')?climate.climate_entity:'');
+    const climateButtons=[['maximum_heating_entity','mdi:fire','Calentar'],['maximum_cooling_entity','mdi:snowflake','Enfriar'],['front_defrost_entity','mdi:car-defrost-front','Desempañar delantero'],['defrost_entity','mdi:car-defrost-rear','Desempañar trasero'],['all_off','mdi:power-off','Apagar todo']];
+    const cabinPanel=Object.entries(climate).some(([key,value])=>key.endsWith('_entity')&&Boolean(value))?`<div class="cabin-climate" style="padding:8px 12px;text-align:center"><div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap">${current!==null?`<span>${this.t('Temperatura interior')}: ${escape(format(current,1,this.lang))} ${escape(unitTemp)}</span>`:''}${target!==null?`<span>${this.t('Temperatura objetivo')}: <button type="button" data-cabin-temp="-1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="−" ${target<=Number(climateState.attributes.min_temp)?'disabled':''}>−</button> ${escape(format(target,1,this.lang))} ${escape(unitTemp)} <button type="button" data-cabin-temp="1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="+" ${target>=Number(climateState.attributes.max_temp)?'disabled':''}>+</button></span>`:''}</div><div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px">${climateButtons.filter(([key])=>key==='all_off'?this.cabinPowerEntities(climate).length:key==='front_defrost_entity'?frontDefrost:climate[key]).map(([key,icon,label])=>{const entity=(key==='front_defrost_entity'?frontDefrost:climate[key])||'',defrost=key==='front_defrost_entity'||key==='defrost_entity',value=defrost&&entity.startsWith('climate.')?(this.state[entity]?.attributes?.preset_mode==='defrost'?'on':'off'):this.state[entity]?.state,activeColor=value==='on'?({maximum_heating_entity:'var(--error-color,#ef4444)',maximum_cooling_entity:'var(--info-color,#38bdf8)',front_defrost_entity:'#eab308',defrost_entity:'#eab308'})[key]:undefined;return `${key==='all_off'?'<span aria-hidden="true" style="flex-basis:100%;height:0"></span>':''}<button type="button" data-cabin-action="${escape(key)}" data-cabin-block="${escape(block.id)}" data-cabin-target="${escape(entity)}" style="display:inline-flex;align-items:center;gap:4px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:${activeColor||'var(--primary-text-color)'};${activeColor?'border-color:'+activeColor:''}" aria-label="${escape(this.t(label))}"><ha-icon icon="${icon}"></ha-icon>${escape(this.t(label))}${!defrost&&value&&!['unknown','unavailable'].includes(value)?` · ${escape(value)}`:''}</button>`;}).join('')}</div></div>`:'';
     const bodyStatus=(key,label,path,onStates,color)=>{
       const id=climate[key];if(!id)return '';
       const state=String(this.state[id]?.state??'unknown').toLowerCase();
       const unknown=['unknown','unavailable',''].includes(state);
       const active=onStates.includes(state);
-      return `<g role="button" tabindex="0" data-entity="${escape(id)}" aria-label="${escape(this.t(label)+': '+state)}"><title>${escape(this.t(label)+': '+state)}</title><path d="${path}" fill="none" stroke="transparent" stroke-width="16"/><path d="${path}" fill="none" stroke="${unknown?'#eab308':active?color:'#64748b'}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${unknown?'3 3':'none'}"/></g>`;
+      const portState=String(this.state[id]?.attributes?.port_state??'').trim().toLowerCase();
+      const statusColor=key==='charge_port_entity'?(portState?portState==='connected':!id.startsWith('cover.')&&active)?'#f59e0b':'#38bdf8':unknown?'#eab308':active?color:'#64748b';
+      return `<g role="button" tabindex="0" data-entity="${escape(id)}" aria-label="${escape(this.t(label)+': '+state)}"><title>${escape(this.t(label)+': '+state)}</title><path d="${path}" fill="none" stroke="transparent" stroke-width="16"/><path d="${path}" fill="none" stroke="${statusColor}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${unknown?'3 3':'none'}"/></g>`;
     };
     const chargePortPaths={rear_right:'M232 245 L232 258',rear_left:'M128 245 L128 258',front_right:'M232 92 L232 105',front_left:'M128 92 L128 105',front_center:'M173 38 H187',rear_center:'M173 327 H187'};
     const bodyStatuses=bodyStatus('headlights_entity','Luces delanteras','M138 61 Q147 49 159 48 M201 48 Q213 49 222 61',['on'],'#fef3c7')+
@@ -4204,13 +4217,14 @@ class VEBuilderCard extends HTMLElement {
       const id=el.dataset.cabinTarget,key=el.dataset.cabinAction,domain=id.split('.')[0],st=this.state[id];
       if(!st||st.state==='unavailable'||(domain==='switch'&&st.state==='unknown'))return;
       let service;
-      if(domain==='climate'&&key==='climate_entity')service='turn_off';
+      const frontPreset=domain==='climate'&&key==='front_defrost_entity';
+      if(frontPreset)service='set_preset_mode';
       else if(domain==='switch')service=key==='climate_entity'||st.state==='on'?'turn_off':'turn_on';
       else if(domain==='button')service='press';
       else{this.moreInfo(id);return;}
       if(this._cabinActionPending)return;
       this._cabinActionPending=true;
-      try{await this._hass.callService(domain,service,{entity_id:id});}
+      try{await this._hass.callService(domain,service,{entity_id:id,...(frontPreset?{preset_mode:st.attributes?.preset_mode==='defrost'?'none':'defrost'}:{})});}
       catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
       finally{this._cabinActionPending=false;}
     }));
