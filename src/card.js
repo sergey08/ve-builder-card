@@ -184,13 +184,14 @@ export class VEBuilderCard extends HTMLElement {
     }
     dialog.append(status);const close=document.createElement('button');close.textContent=this.t('Cerrar');close.style.marginTop='16px';close.onclick=()=>dialog.close();dialog.append(close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});this.shadowRoot.append(dialog);dialog.showModal();
   }
-  openFrontDefrost(entity,toggle){
+  openDefrost(entity,label,toggle){
     const dialog=document.createElement('dialog');
     dialog.style.cssText='background:var(--card-background-color,#202124);color:var(--primary-text-color,#fff);border:1px solid var(--divider-color,#555);border-radius:16px;padding:20px;max-width:90vw';
-    dialog.setAttribute('aria-label',this.t('Desempañar delantero'));
+    dialog.setAttribute('aria-label',this.t(label));
     const title=document.createElement('h3');
-    title.textContent=this.t('Desempañar delantero');
-    const active=this.state[entity]?.attributes?.preset_mode==='defrost';
+    title.textContent=this.t(label);
+    const state=this.state[entity];
+    const active=entity.startsWith('climate.')?state?.attributes?.preset_mode==='defrost':state?.state==='on';
     const button=document.createElement('button');
     button.type='button';
     button.textContent=this.t(active?'Apagar':'Encender');
@@ -499,8 +500,10 @@ export class VEBuilderCard extends HTMLElement {
         cancelPress();
         if(!el.isConnected)return;
         longPress=true;
-        if(el.dataset.cabinAction==='front_defrost_entity'&&target.startsWith('climate.')){
-          this.openFrontDefrost(target,()=>el.click());
+        const front=el.dataset.cabinAction==='front_defrost_entity';
+        const rear=el.dataset.cabinAction==='defrost_entity';
+        if((front&&(target.startsWith('climate.')||target.startsWith('switch.')))||(rear&&target.startsWith('switch.'))){
+          this.openDefrost(target,front?'Desempañar delantero':'Desempañar trasero',()=>el.click());
         }else this.moreInfo(target);
       };
       if(target){
