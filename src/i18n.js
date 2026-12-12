@@ -2559,3 +2559,15 @@ for(const [key,labels] of Object.entries({
     "Koelen boven (°C)"
   ]
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
+
+for(const [key,labels] of Object.entries({
+  'Estadísticas':['Statistiken','Statistiques','Statistiche','Estatísticas','Statistieken'],
+  'Histórico de distancia, carga y coste.':['Verlauf von Strecke, Ladung und Kosten.','Historique de la distance, de la recharge et des coûts.','Storico di distanza, ricarica e costi.','Histórico de distância, carregamento e custos.','Geschiedenis van afstand, laden en kosten.'],
+  'Distancia recorrida':['Gefahrene Strecke','Distance parcourue','Distanza percorsa','Distância percorrida','Afgelegde afstand'],
+  'Energía cargada':['Geladene Energie','Énergie chargée','Energia ricaricata','Energia carregada','Geladen energie'],
+  'Carga solar':['Solarladung','Recharge solaire','Ricarica solare','Carregamento solar','Laden met zonne-energie'],
+  'Días completos':['Volle Tage','Jours complets','Giorni completi','Dias completos','Volledige dagen'],
+  'Configura los sensores de estadísticas.':['Statistiksensoren konfigurieren.','Configurez les capteurs de statistiques.','Configura i sensori delle statistiche.','Configure os sensores de estatísticas.','Configureer de statistieksensoren.'],
+  'Cargando estadísticas…':['Statistiken werden geladen…','Chargement des statistiques…','Caricamento delle statistiche…','A carregar estatísticas…','Statistieken laden…'],
+  'Estadísticas no disponibles.':['Statistiken nicht verfügbar.','Statistiques indisponibles.','Statistiche non disponibili.','Estatísticas indisponíveis.','Statistieken niet beschikbaar.']
+})){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
