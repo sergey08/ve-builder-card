@@ -8,7 +8,7 @@
 
 Crea tu propio panel del vehículo en Home Assistant. Combina información del coche, controles de carga, ubicación, gastos y un esquema del vehículo desde un editor visual. Utiliza las entidades que ofrecen tus integraciones; la tarjeta no requiere una cuenta del fabricante.
 
-## Novedades de la 1.10.0 · Mapa y climatización
+## Novedades de la 1.10.1 · Mapa y climatización
 
 El mapa utiliza una vista fotográfica. Muestra puertas, ventanillas, capó, maletero, presiones y marcha cuando se configuran sus entidades. Cada apertura se resalta por separado. El indicador de la toma de carga es informativo.
 
@@ -67,7 +67,7 @@ En los ajustes de Batería puedes elegir los sensores manualmente o reutilizar l
 
 Para XPengTK 0.6.49, activa **Mostrar precalentamiento** y selecciona el sensor de estado y la entidad objetivo del vehículo. Los servicios configurables son `xpeng.start_battery_preheating` y `xpeng.stop_battery_preheating` de forma predeterminada. Cada acción requiere confirmación. Los botones se desactivan si el estado es desconocido o no está disponible. Deja el precalentamiento desactivado si el vehículo no lo admite.
 
-En HACS o Marketplace, actualiza VE Builder Card a `v1.10.0` y recarga el panel. Si utilizas una beta, selecciona la versión estable en **Volver a descargar**.
+En HACS o Marketplace, actualiza VE Builder Card a `v1.10.1` y recarga el panel. Si utilizas una beta, selecciona la versión estable en **Volver a descargar**.
 
 ## Instalar desde el Marketplace
 
@@ -99,7 +99,7 @@ La tarjeta y el editor visual admiten **7 idiomas**:
 
 El idioma se elige por separado para cada tarjeta en el desplegable del editor visual. **Automático** sigue el idioma de Home Assistant. Los nombres estándar se traducen; los títulos, nombres y textos personalizados se conservan.
 
-**Versión estable: 1.10.0.** [Cambios de esta versión](https://github.com/sergey08/ve-builder-card/releases/tag/v1.10.0).
+**Versión estable: 1.10.1.** [Cambios de esta versión](https://github.com/sergey08/ve-builder-card/releases/tag/v1.10.1).
 
 ## Nombres estándar e idioma de la tarjeta
 
