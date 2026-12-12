@@ -1,5 +1,5 @@
 import {translate} from './i18n.js';
-export const VERSION = '1.9.0';
+export const VERSION = '1.10.0';
 export const TYPES = {start:'Inicio con imagen', fields:'Datos y sensores', modes:'Botones de selección', battery:'Batería', power:'Potencia de carga', limits:'Controles deslizantes', actions:'Botones de acciones', map:'Mapa de ubicación', expenses:'Gastos y ahorro', tyres:'Estado del vehículo'};
 export const BLOCK_DESCRIPTIONS = {"start": "Imagen del coche, datos destacados y estado de carga.", "fields": "Valores de sensores, información y barras de progreso.", "battery": "Nivel de batería y controles de carga.", "modes": "Opciones con estado activo o inactivo, como los modos de carga.", "power": "Potencia real de carga, escala y datos relacionados.", "limits": "Ajustes numéricos mediante input_number, como límites de carga.", "actions": "Interruptores, cerraduras y acciones mediante botones.", "map": "Posición y recorrido del vehículo sobre un mapa.", "expenses": "Precios de referencia, costes y ahorros por periodos.", "tyres": "Diagrama con neumáticos, puertas, capó, maletero y marcha."};
 export const POSITIONS = {front_left:'Delantera izquierda', front_right:'Delantera derecha', rear_left:'Trasera izquierda', rear_right:'Trasera derecha'};
@@ -117,11 +117,33 @@ export function templateBlocks(kind,lang='es') {
  return [];
 }
 
-export const BODY_PARTS={front_left:'Puerta delantera izquierda',front_right:'Puerta delantera derecha',rear_left:'Puerta trasera izquierda',rear_right:'Puerta trasera derecha',bonnet:'Capó',trunk:'Maletero'};
+export const BODY_PARTS={front_left:'Puerta delantera izquierda',front_right:'Puerta delantera derecha',rear_left:'Puerta trasera izquierda',rear_right:'Puerta trasera derecha',bonnet:'Capó',trunk:'Maletero',window_front_left:'Ventanilla delantera izquierda',window_front_right:'Ventanilla delantera derecha',window_rear_left:'Ventanilla trasera izquierda',window_rear_right:'Ventanilla trasera derecha'};
 export function openingState(state,config={}){
  if(!state||['unknown','unavailable',''].includes(state.state))return 'unknown';
- const value=String(state.state).toLowerCase(),open=String(config.open_value??'on').toLowerCase(),closed=String(config.closed_value??'off').toLowerCase();
- if(value===open)return 'open';if(value===closed)return 'closed';return 'unknown';
+ const path=config.attribute_path?.trim();
+ let raw=state.state;
+ if(path){
+  raw=state.attributes;
+  for(const key of path.split('.')){
+   if(!raw||typeof raw!=='object'||!Object.hasOwn(raw,key))return 'unknown';
+   raw=raw[key];
+  }
+ }
+ if(!['string','number','boolean'].includes(typeof raw))return 'unknown';
+ const value=String(raw).trim().toLowerCase();
+ if(['unknown','unavailable','none','null',''].includes(value))return 'unknown';
+ const threshold=config.open_below;
+ if(threshold!==undefined&&threshold!==null&&String(threshold).trim()!==''){
+  const reading=Number(value), limit=Number(threshold);
+  if(!Number.isFinite(reading)||!Number.isFinite(limit))return 'unknown';
+  return reading<limit?'open':'closed';
+ }
+ const cover=!path&&config.entity?.startsWith('cover.');
+ const open=String(config.open_value??(cover?'open':'on')).trim().toLowerCase();
+ const closed=String(config.closed_value??(cover?'closed':'off')).trim().toLowerCase();
+ if(value===open)return 'open';
+ if(value===closed)return 'closed';
+ return 'unknown';
 }
 
 // Suggestions are restricted to one selected device. Ambiguous matches stay empty.
@@ -195,12 +217,12 @@ export function readingEntities(block){
 }
 export function collectCardAlerts(config,states={},lang='es',now=Date.now()){
  const options=config.alerts??{};if(!options.enabled)return [];
- const alerts=new Map();const add=alert=>{const key=alert.kind+':'+(alert.entity||alert.block);const old=alerts.get(key);if(!old||alert.severity==='critical')alerts.set(key,alert);};
+ const alerts=new Map();const add=alert=>{const key=alert.kind+':'+(alert.entity||alert.block)+(alert.openingKey?':'+alert.openingKey:'');const old=alerts.get(key);if(!old||alert.severity==='critical')alerts.set(key,alert);};
  for(const block of config.blocks??[]){
   if(options.include_values!==false){const fields=[...(block.fields??[]),...(block.prices??[]),...(block.groups??[]).flatMap(g=>g.fields??[])];for(const f of fields){const state=states[f.entity],severity=valueSeverity(state?.state,f.colors);if(['warning','critical'].includes(severity))add({kind:'value',entity:f.entity,block:block.id,severity,label:f.name||state?.attributes?.friendly_name||f.entity,value:stateText(state,f,lang)});}}
   if(block.type==='tyres'){
    if(options.include_tyres!==false){const unit=['bar','kPa','psi'].includes(block.unit)?block.unit:'bar';for(const [key,label]of Object.entries(POSITIONS)){const entity=block.positions?.[key],state=states[entity],n=pressure(state?.state,state?.attributes?.unit_of_measurement,unit),severity=tyrePressureSeverity(block,key,n,unit);if(['warning','critical'].includes(severity))add({kind:'tyre',entity,block:block.id,severity,label:translate(label,lang),value:format(n,block.decimals??2,lang)+' '+unit});}}
-   if(options.include_openings!==false)for(const [key,label]of Object.entries(BODY_PARTS)){const f=block.body_parts?.[key];if(f?.entity&&openingState(states[f.entity],f)==='open')add({kind:'opening',entity:f.entity,block:block.id,severity:'warning',label:f.name||translate(label,lang),value:translate('Abierto',lang)});}
+   if(options.include_openings!==false)for(const [key,label]of Object.entries(BODY_PARTS)){const f=block.body_parts?.[key];if(f?.entity&&openingState(states[f.entity],f)==='open')add({kind:'opening',openingKey:key+':'+(f.attribute_path?.trim()||''),entity:f.entity,block:block.id,severity:'warning',label:f.name||translate(label,lang),value:translate('Abierto',lang)});}
   }
   if(options.include_stale!==false){const info=readingFreshness(block.freshness,states,readingEntities(block),now);if(info.status==='stale')add({kind:'stale',entity:block.freshness?.timestamp_entity||'',block:block.id,severity:'warning',label:block.title||translate(TYPES[block.type]||'Información',lang),value:freshnessText(info,lang)});}
  }

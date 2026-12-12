@@ -21,6 +21,11 @@ jobs:
           node-version: '22'
       - run: npm run check
       - run: git diff --exit-code -- dist/
+      - name: Audit dependencies and generate SBOM
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+          npm sbom --sbom-format=cyclonedx > ve-builder-card.sbom.cdx.json
       - name: Publish numbered release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -35,7 +40,7 @@ jobs:
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Refreshing existing release asset: $TAG"
-            gh release upload "$TAG" dist/ve-builder-card.js --clobber
+            gh release upload "$TAG" dist/ve-builder-card.js ve-builder-card.sbom.cdx.json --clobber
             exit 0
           fi
           OPTIONS=()
@@ -46,7 +51,7 @@ jobs:
           else
             OPTIONS+=(--generate-notes)
           fi
-          gh release create "$TAG" dist/ve-builder-card.js --target "$RELEASE_SHA" --title "VE Builder Card $VERSION" "${OPTIONS[@]}"
+          gh release create "$TAG" dist/ve-builder-card.js ve-builder-card.sbom.cdx.json --target "$RELEASE_SHA" --title "VE Builder Card $VERSION" "${OPTIONS[@]}"
 
       - name: Clean superseded test releases after 1.7.3
         if: github.ref == 'refs/heads/main'

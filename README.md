@@ -8,7 +8,13 @@
 
 Create your own vehicle dashboard in Home Assistant. Combine vehicle information, charging controls, location, costs and a vehicle diagram using a visual editor. Works with the entities provided by your integrations; no manufacturer account is required by this card.
 
-## Version 1.9.0 · Four cards, together or separately
+## New in 1.10.0 · Vehicle map and cabin controls
+
+The vehicle map adds photographic, SUV, saloon, compact and classic views. It shows doors, windows, bonnet, boot, tyre pressures and gear when their entities are configured. Openings are highlighted individually. The charging-port indicator is read-only.
+
+Configure the cabin temperature, heating, cooling, front and rear defrost, steering-wheel heating and seat heating or ventilation through the visual editor. Available controls and levels depend on your Home Assistant entities. **Turn everything off** switches off the configured cabin controls.
+
+## Four cards, together or separately
 
 VE Builder Card offers four types of card:
 
@@ -51,7 +57,7 @@ In the Battery settings, choose the sensors manually or reuse the overview readi
 
 For XPengTK 0.6.49, enable **Show preheating** and select the status sensor and the vehicle target entity. The configurable services default to `xpeng.start_battery_preheating` and `xpeng.stop_battery_preheating`. Each action requires confirmation. If the state is unknown or unavailable, the controls are disabled. Leave preheating disabled on unsupported vehicles.
 
-In HACS or Marketplace, update VE Builder Card to `v1.9.0` and reload the dashboard. If you are using a beta, choose the stable release under **Redownload**.
+In HACS or Marketplace, update VE Builder Card to `v1.10.0` and reload the dashboard. If you are using a beta, choose the stable release under **Redownload**.
 
 ## Install from the Marketplace
 
@@ -83,7 +89,7 @@ The card and visual editor support **7 languages**:
 
 Choose the language separately for each card using the visual editor dropdown. **Automatic** follows Home Assistant. Standard labels follow the selected language; custom titles, names and text remain as entered.
 
-**Stable release: 1.9.0.** [Release changes](https://github.com/sergey08/ve-builder-card/releases/tag/v1.9.0).
+**Stable release: 1.10.0.** [Release changes](https://github.com/sergey08/ve-builder-card/releases/tag/v1.10.0).
 
 ## Standard labels and card language
 
@@ -110,7 +116,7 @@ The following screenshots show a real XPeng G6 configuration in Home Assistant. 
 
 **Vehicle status**
 
-<img src="assets/screenshots/vehicle-status-2026.png" alt="Vehicle status diagram with tyre pressures and gear" width="300">
+<img src="assets/screenshots/vehicle-status-110-en.webp" alt="Vehicle map with tyre pressures and cabin climate controls" width="300">
 
 Four tyre-pressure readings, transmission state and context-aware advice.
 
@@ -242,7 +248,7 @@ En los ajustes de Batería puedes elegir los sensores manualmente o reutilizar l
 
 Para XPengTK 0.6.49, activa **Mostrar precalentamiento** y selecciona el sensor de estado y la entidad objetivo del vehículo. Los servicios configurables son `xpeng.start_battery_preheating` y `xpeng.stop_battery_preheating` de forma predeterminada. Cada acción requiere confirmación. Los botones se desactivan si el estado es desconocido o no está disponible. Deja el precalentamiento desactivado si el vehículo no lo admite.
 
-En HACS o Marketplace, actualiza VE Builder Card a `v1.9.0` y recarga el panel. Si utilizas una beta, selecciona la versión estable en **Volver a descargar**.
+En HACS o Marketplace, actualiza VE Builder Card a `v1.10.0` y recarga el panel. Si utilizas una beta, selecciona la versión estable en **Volver a descargar**.
 
 ## Instalar desde el Marketplace
 
@@ -274,7 +280,7 @@ La tarjeta y el editor visual admiten **7 idiomas**:
 
 El idioma se elige por separado para cada tarjeta en el desplegable del editor visual. **Automático** sigue el idioma de Home Assistant. Los nombres estándar se traducen; los títulos, nombres y textos personalizados se conservan.
 
-**Versión estable: 1.9.0.** [Cambios de esta versión](https://github.com/sergey08/ve-builder-card/releases/tag/v1.9.0).
+**Versión estable: 1.10.0.** [Cambios de esta versión](https://github.com/sergey08/ve-builder-card/releases/tag/v1.10.0).
 
 ## Nombres estándar e idioma de la tarjeta
 
@@ -298,7 +304,7 @@ Estas imágenes corresponden a una configuración real del XPeng G6 en Home Assi
 
 **Estado del vehículo**
 
-<img src="assets/screenshots/vehicle-status-2026.png" alt="Mapa del vehículo con presiones de neumáticos y marcha" width="300">
+<img src="assets/screenshots/vehicle-status-110-es.webp" alt="Mapa del vehículo con presiones y controles de climatización" width="300">
 
 Presiones de las cuatro ruedas, marcha y consejos según las condiciones.
 
@@ -398,7 +404,13 @@ Abre un archivo JSON o pega su contenido y pulsa **Revisar importación**. La vi
 
 Pulsa **Copiar apartado** al final de un bloque. En otra tarjeta del mismo panel abre **Editar → Reutilizar apartados → Pegar apartado**. Conserva entidades y estilo en una copia independiente. Revisa entidades y guarda. La copia temporal desaparece al recargar la página.
 
-## Versión 1.9.0 · Cuatro tarjetas, juntas o por separado
+## Novedades de la 1.10.0 · Mapa y climatización
+
+El mapa añade vistas fotográfica, SUV, berlina, compacta y clásica. Muestra puertas, ventanillas, capó, maletero, presiones y marcha cuando se configuran sus entidades. Cada apertura se resalta por separado. El indicador de la toma de carga es informativo.
+
+Desde el editor puedes configurar la temperatura del habitáculo, la calefacción, la refrigeración, el desempañado delantero y trasero, el volante calefactable y la calefacción o ventilación de los asientos. Los controles y niveles disponibles dependen de tus entidades de Home Assistant. **Apagar todo** desactiva los controles configurados del habitáculo.
+
+## Cuatro tarjetas, juntas o por separado
 
 VE Builder Card ofrece cuatro tipos de tarjeta:
 

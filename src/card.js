@@ -1,3 +1,4 @@
+import {renderReferenceVehicle} from './vehicle-reference.js';
 import {plainFieldStyles} from './styles.js';
 import {vehicleStatus,vehicleStatusStyles} from './vehicle-status.js';
 import {vehicleRain,rainStyles} from './rain.js';
@@ -57,6 +58,155 @@ export class VEBuilderCard extends HTMLElement {
   getCardSize(){return Math.max(2,(this.config?.blocks.length??1)*2);}
   getGridOptions(){return {columns:12,rows:'auto'};}
   get state(){return this._hass?.states??{};}
+  async cycleCabinSeat(heat,cool,changeMode=false){
+    this._cabinModes??=new Map();this._cabinPending??=new Set();
+    const key=heat+'|'+cool;if(this._cabinPending.has(key)||this._cabinActionPending)return;
+    const active=id=>{const v=String(this.state[id]?.state??'unknown').toLowerCase();return !['off','none','0','unknown','unavailable',''].includes(v)&&!(id.startsWith('number.')&&Number(v)===0);};
+    const cfg=this.config.blocks.find(b=>Object.values(b.cabin_climate??{}).includes(heat||cool))?.cabin_climate??{};
+    const t=this.state[cfg.temperature_entity],cl=this.state[cfg.climate_entity];
+    const rawTemp=number(t?.attributes?.current_temperature??t?.state)??number(cl?.attributes?.current_temperature);
+    const tempUnit=t?.attributes?.unit_of_measurement||this._hass?.config?.unit_system?.temperature||'°C';
+    const temp=rawTemp===null?null:tempUnit==='°F'?(rawTemp-32)*5/9:rawTemp;
+    const low=number(cfg.heat_below)??15,high=Math.max(low,number(cfg.cool_above)??23);
+    let id=active(heat)?heat:active(cool)?cool:this._cabinModes.get(key);
+    if(!active(heat)&&!active(cool)&&!this._cabinManual?.has(key)&&cfg.mode_selection!=='manual'){
+      if(temp!==null&&temp<low)id=heat||cool;
+      else if(temp!==null&&temp>high)id=cool||heat;
+    }
+    id=id||heat||cool;
+    if(active(heat)&&active(cool)){
+      this._cabinPending.add(key);
+      try{
+        const results=await Promise.allSettled([heat,cool].map(async target=>{
+          const st=this.state[target],domain=target.split('.')[0];
+          const off=st.attributes?.options?.find(o=>['off','none','0'].includes(String(o).toLowerCase()));
+          if(domain==='switch')await this._hass.callService(domain,'turn_off',{entity_id:target});
+          else if(domain==='number'&&Number(st.attributes?.min)===0)await this._hass.callService(domain,'set_value',{entity_id:target,value:0});
+          else if(domain==='select'&&off!=null)await this._hass.callService(domain,'select_option',{entity_id:target,option:off});
+          else throw new Error('No supported off command');
+        }));
+        if(results.some(result=>result.status==='rejected'))throw new Error('Seat shutdown failed');
+      }catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
+      finally{this._cabinPending.delete(key);}
+      return;
+    }
+    if(changeMode){
+      if(!heat||!cool){this.openCabinSeat(heat,cool);return;}
+      const nextMode=id===heat?cool:heat;
+      if(active(id)){
+        const st=this.state[id],domain=id.split('.')[0];
+        const off=domain==='select'?st.attributes?.options?.find(o=>['off','none','0'].includes(String(o).toLowerCase())):null;
+        if(domain!=='switch'&&!(domain==='number'&&Number(st.attributes?.min)===0)&&(domain!=='select'||off==null)){this.openCabinSeat(heat,cool);return;}
+        this._cabinPending.add(key);
+        try{await this._hass.callService(domain,domain==='select'?'select_option':domain==='number'?'set_value':'turn_off',domain==='select'?{entity_id:id,option:off}:domain==='number'?{entity_id:id,value:0}:{entity_id:id});}
+        catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();return;}
+        finally{this._cabinPending.delete(key);}
+      }
+      this._cabinModes.set(key,nextMode);this._cabinManual??=new Set();this._cabinManual.add(key);return;
+    }
+    if(!id)return;
+    const opposite=id===heat?cool:heat;
+    if(opposite&&!this.cabinIsOff(opposite)){this.feedback=this.t('Espera a que el otro modo esté apagado.');this._dirty=true;this.render();return;}
+    if(this._cabinManual?.has(key)&&this._cabinModes.get(key)!==id&&active(id)){this.feedback=this.t('Espera a que el otro modo esté apagado.');this._dirty=true;this.render();return;}
+    this._cabinModes.set(key,id);
+    const st=this.state[id],domain=id.split('.')[0];if(!st||['unknown','unavailable'].includes(st.state))return;
+    if(domain==='number'){
+      const value=Number(st.state),min=Number(st.attributes?.min),max=Number(st.attributes?.max),step=Number(st.attributes?.step);
+      if(![value,min,max,step].every(Number.isFinite)||min!==0||step<=0||max<step||value<min||value>max){this.moreInfo(id);return;}
+      const next=value+step>max+1e-8?0:Number((value+step).toFixed(6));
+      this._cabinPending.add(key);
+      try{await this._hass.callService('number','set_value',{entity_id:id,value:next});}catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}finally{this._cabinPending.delete(key);}
+      return;
+    }
+    const options=domain==='select'?st.attributes?.options:domain==='switch'?['off','on']:null;
+    if(!Array.isArray(options)||!options.length){this.moreInfo(id);return;}
+    const index=options.indexOf(st.state);if(index<0){this.moreInfo(id);return;}
+    const next=options[(index+1)%options.length];this._cabinPending.add(key);
+    try{await this._hass.callService(domain,domain==='select'?'select_option':next==='on'?'turn_on':'turn_off',domain==='select'?{entity_id:id,option:next}:{entity_id:id});}catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}finally{this._cabinPending.delete(key);}
+  }
+  cabinPowerEntities(climate){
+    return [...new Set(Object.entries(climate).filter(([key,id])=>
+      /^(climate|maximum_heating|maximum_cooling|defrost|front_defrost|steering|(?:driver|passenger|rear_left|rear_center|rear_right)_(?:heating|ventilation))_entity$/.test(key)&&
+      typeof id==='string'&&/^(climate|switch|select|number)\./.test(id)
+    ).map(([,id])=>id))];
+  }
+  async turnOffCabin(blockId){
+    if(this._cabinActionPending||this._cabinPending?.size)return;
+    const block=this.config.blocks.find(item=>item.id===blockId);
+    if(!block)return;
+    this._cabinActionPending=true;
+    let failed=false;
+    try{
+      for(const id of this.cabinPowerEntities(block.cabin_climate??{})){
+        const state=this.state[id],domain=id.split('.')[0];
+        if(domain==='climate'&&state?.attributes?.preset_mode==='defrost'){
+          try{await this._hass.callService('climate','set_preset_mode',{entity_id:id,preset_mode:'none'});}
+          catch{failed=true;}
+        }
+        if(this.cabinIsOff(id))continue;
+        try{
+          if(domain==='climate'||domain==='switch')await this._hass.callService(domain,'turn_off',{entity_id:id});
+          else if(domain==='number'&&Number(state?.attributes?.min)===0)await this._hass.callService(domain,'set_value',{entity_id:id,value:0});
+          else if(domain==='select'){
+            const option=state?.attributes?.options?.find(value=>['off','none','0'].includes(String(value).toLowerCase()));
+            if(option==null)throw new Error('No off option');
+            await this._hass.callService(domain,'select_option',{entity_id:id,option});
+          }else throw new Error('No off value');
+        }catch{failed=true;}
+      }
+      if(failed){this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
+    }finally{this._cabinActionPending=false;}
+  }
+  cabinIsOff(id){
+    if(!id)return true;
+    const st=this.state[id];return !!st&&(['off','none','0'].includes(String(st.state).toLowerCase())||(id.startsWith('number.')&&String(st.state).trim()!==''&&Number(st.state)===0));
+  }
+  openCabinSeat(heat,cool){
+    const dialog=document.createElement('dialog');
+    dialog.style.cssText='background:var(--card-background-color,#202124);color:var(--primary-text-color,#fff);border:1px solid var(--divider-color,#555);border-radius:16px;padding:20px;max-width:90vw;min-width:240px';
+    const title=document.createElement('h3');title.textContent=this.t('Climatización del asiento');dialog.append(title);
+    const status=document.createElement('p');status.setAttribute('role','status');
+    for(const [id,label,color] of [[heat,'Calefacción','#ef4444'],[cool,'Ventilación','#38bdf8']]){
+      if(!id)continue;
+      const st=this.state[id],domain=id.split('.')[0],heading=document.createElement('p');heading.textContent=this.t(label);heading.style.color=color;dialog.append(heading);
+      const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:8px';dialog.append(row);
+      const options=domain==='select'?st?.attributes?.options:domain==='switch'?['off','on']:null;
+      if(!Array.isArray(options)){
+        const button=document.createElement('button');button.textContent=this.t('Más información');button.onclick=()=>{dialog.close();this.moreInfo(id);};row.append(button);continue;
+      }
+      for(const option of options){
+        const button=document.createElement('button');button.textContent=String(option);button.style.cssText='padding:10px;border-radius:8px;border:1px solid '+color+';background:transparent;color:inherit';
+        button.setAttribute('aria-pressed',String(st?.state===option));if(st?.state===option)button.style.background=color+'44';
+        button.disabled=!st||['unknown','unavailable'].includes(st.state);
+        button.onclick=async()=>{const opposite=id===heat?cool:heat;if(!['off','none','0'].includes(String(option).toLowerCase())&&!this.cabinIsOff(opposite)){status.textContent=this.t('Espera a que el otro modo esté apagado.');return;}const buttons=[...dialog.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{await this._hass.callService(domain,domain==='select'?'select_option':option==='on'?'turn_on':'turn_off',domain==='select'?{entity_id:id,option}:{entity_id:id});dialog.close();}catch{status.textContent=this.t('No se pudo enviar la orden.');buttons.forEach(b=>b.disabled=false);}};
+        row.append(button);
+      }
+    }
+    dialog.append(status);const close=document.createElement('button');close.textContent=this.t('Cerrar');close.style.marginTop='16px';close.onclick=()=>dialog.close();dialog.append(close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});this.shadowRoot.append(dialog);dialog.showModal();
+  }
+  openDefrost(entity,label,toggle){
+    const dialog=document.createElement('dialog');
+    dialog.style.cssText='background:var(--card-background-color,#202124);color:var(--primary-text-color,#fff);border:1px solid var(--divider-color,#555);border-radius:16px;padding:20px;max-width:90vw';
+    dialog.setAttribute('aria-label',this.t(label));
+    const title=document.createElement('h3');
+    title.textContent=this.t(label);
+    const state=this.state[entity];
+    const active=entity.startsWith('climate.')?state?.attributes?.preset_mode==='defrost':state?.state==='on';
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=this.t(active?'Apagar':'Encender');
+    button.setAttribute('aria-pressed',String(active));
+    button.onclick=()=>{dialog.close();toggle();};
+    const close=document.createElement('button');
+    close.type='button';
+    close.textContent=this.t('Cerrar');
+    close.autofocus=true;
+    close.onclick=()=>dialog.close();
+    dialog.append(title,button,close);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    this.shadowRoot.append(dialog);
+    dialog.showModal();
+  }
   moreInfo(entity){if(entity&&this.state[entity])this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity},bubbles:true,composed:true}));}
   date(entity){const date=Date.parse(this.state[entity]?.last_updated);return Number.isFinite(date)?new Date(date).toLocaleString(this.lang):this.t('Sin fecha');}
   severity(field,value=this.state[field.entity]?.state){const severity=valueSeverity(value,field.colors);return severity?'value-'+severity:'';}
@@ -109,17 +259,98 @@ export class VEBuilderCard extends HTMLElement {
   }
   tyres(block){
     const expanded=!!(block.body_parts&&Object.values(block.body_parts).some(f=>f.entity)||block.gear_entity);
-    const coords={front_left:[57,85],front_right:[303,85],rear_left:[57,260],rear_right:[303,260]},unit=['bar','kPa','psi'].includes(block.unit)?block.unit:'bar';
+    const photoBody=block.vehicle_body_style==='reference';
+    // Keep pressure labels clear of the photographed doors at full opening.
+    const frontY=photoBody?36:85,rearY=photoBody?270:260;
+    const coords={front_left:[57,frontY],front_right:[303,frontY],rear_left:[57,rearY],rear_right:[303,rearY]},unit=['bar','kPa','psi'].includes(block.unit)?block.unit:'bar';
     const values=Object.entries(POSITIONS).map(([key,label])=>{const [x,y]=coords[key],entity=block.positions?.[key],state=this.state[entity],value=pressure(state?.state,state?.attributes?.unit_of_measurement,unit),recommended=pressure(recommendedPressure(block,key.startsWith('front')?'front':'rear'),'bar',unit),hasRecommended=recommended!==null&&recommended>0;const severity=tyrePressureSeverity(block,key,value,unit);return `<g class="tyre ${severity?'value-'+severity:''}" role="button" tabindex="0" data-entity="${escape(entity)}" aria-label="${escape(this.t(label))}: ${escape(format(value,block.decimals??2,this.lang))} ${unit}"><text x="${x}" y="${y}" class="pressure">${escape(format(value,block.decimals??2,this.lang))}</text><text x="${x}" y="${y+20}" class="unit">${unit}</text>${hasRecommended?`<text x="${x}" y="${y+36}" class="recommended">${escape(this.t('Rec. en frío'))}: ${escape(format(recommended,unit==='kPa'?0:1,this.lang))} ${unit}</text>`:''}${block.show_dates===false?'':`<text x="${x}" y="${y+(hasRecommended?49:33)}" class="date">${this.t('Último cambio')}</text><text x="${x}" y="${y+(hasRecommended?60:44)}" class="date">${escape(this.date(entity))}</text>`}</g>`;}).join('');
     const parts=Object.entries(BODY_PARTS).filter(([key])=>block.body_parts?.[key]?.entity).map(([key,label])=>{const f=block.body_parts[key],status=openingState(this.state[f.entity],f);return {key,f,label:this.label(f.name)||this.t(label),status,text:this.t(status==='open'?'Abierto':status==='closed'?'Cerrado':'Sin datos')};});
-    const shapes=parts.filter(part=>part.status==='open').map(({key,f,label,status,text})=>{let shape='';const left=key.endsWith('left'),x=left?126:234,y=key.startsWith('front')?120:192;
+    const shapes=parts.filter(part=>part.status==='open').map(({key,f,label,status,text})=>{let shape='';const left=key.endsWith('left'),x=left?126:234,y=(key.startsWith('window_')?key.slice(7):key).startsWith('front')?120:192;
       if(['bonnet','trunk'].includes(key)){const y=key==='bonnet'?55:285;shape=`<rect x="144" y="${y}" width="72" height="32" rx="12"/>`;}
+      else if(key.startsWith('window_'))shape=`<rect class="window-outline" x="${left?133:219}" y="${y+14}" width="8" height="42" rx="4"/>`;
       else shape=`<path d="M${x} ${y} L${x} ${y+52} L${left?x-6:x+6} ${y+48} Z" transform="rotate(${status==='open'?(left?55:-55):0} ${x} ${y})"/>`;
       return `<g class="body-part state-${status}" role="button" tabindex="0" data-entity="${escape(f.entity)}" aria-label="${escape(label+': '+text)}"><title>${escape(label+': '+text)}</title>${shape}</g>`;
     }).join('');
+    const climate=block.cabin_climate||{};
+    const bodyStyle=block.vehicle_body_style||'auto';
+    const paintColors={silver:['#46515c','#a7b3bf','#e0e5e9','#8795a3','#c5cfd7','#45515d'],white:['#89939d','#dce2e7','#ffffff','#b8c2ca','#f5f7fa','#89939d'],black:['#111827','#374151','#697580','#202830','#475569','#111827'],blue:['#17365b','#326da5','#82b5df','#245587','#508cc2','#17365b'],red:['#651c25','#ad3541','#ef8b91','#932d39','#d75b65','#651c25']};
+    const custom=block.vehicle_body_color;
+    const paint=typeof custom==='string'&&/^#[0-9a-f]{6}$/i.test(custom)?[-.45,.05,.55,-.15,.35,-.48].map(amount=>'#'+[1,3,5].map(i=>{const c=parseInt(custom.slice(i,i+2),16);return Math.round(amount<0?c*(1+amount):c+(255-c)*amount).toString(16).padStart(2,'0');}).join('')):paintColors[custom]||paintColors.silver;
+
+    const bodyProfiles={
+      suv:'M126 88 Q126 35 180 35 Q234 35 234 88 L234 276 Q234 330 180 330 Q126 330 126 276Z',
+      sedan:'M130 86 Q132 35 180 35 Q228 35 230 86 L234 270 Q232 330 180 330 Q128 330 126 270Z',
+      compact:'M128 90 Q128 43 180 43 Q232 43 232 90 L234 270 Q234 320 180 320 Q126 320 126 270Z'
+    };
+    const bodyPath=bodyProfiles[bodyStyle]||bodyProfiles.suv;
+    const seatLayout=['two','four','five'].includes(block.vehicle_seat_layout)?block.vehicle_seat_layout:'auto';
+    const modernBody=bodyStyle!=='classic'&&(bodyStyle!=='auto'||seatLayout!=='auto'||Object.entries(climate).some(([key,value])=>key.endsWith('_entity')&&Boolean(value)));
+
+    const levelFor=entity=>{
+      const st=this.state[entity],v=String(st?.state??'unknown').toLowerCase();
+      if(['unknown','unavailable',''].includes(v))return null;
+      if(['off','none','0'].includes(v))return 0;
+      if(v==='on')return 1;
+      const named={low:1,medium:2,high:3};
+      if(named[v])return named[v];
+      const match=v.match(/(?:^|\s)(\d+(?:\.\d+)?)$/);
+      if(match)return Math.max(0,Number(match[1]));
+      const options=st?.attributes?.options;
+      if(Array.isArray(options)){const active=options.filter(o=>!['off','none','0'].includes(String(o).toLowerCase()));const index=active.indexOf(st.state);if(index>=0)return index+1;}
+      return null;
+    };
+    const rightHandDrive=block.vehicle_steering_side==='right';
+    const steeringX=rightHandDrive?209:151;
+    const seats=[['driver',steeringX,151],['passenger',360-steeringX,151]];
+    if(seatLayout==='five')seats.push(['rear_left',155,218],['rear_center',180,218],['rear_right',205,218]);
+    else if(seatLayout!=='two')seats.push(['rear_left',151,218],['rear_right',209,218]);
+    const cabinSvg=seats.map(([key,x,y])=>{
+      const narrow=seatLayout==='five'&&key.startsWith('rear_')&&!photoBody;
+      const transform=narrow?` transform="translate(${x} 0) scale(.72 1) translate(${-x} 0)"`:'';
+
+      const heat=climate[key+'_heating_entity'],cool=climate[key+'_ventilation_entity'];
+      if(!heat&&!cool){
+        if(seatLayout==='auto')return '';
+        const width=photoBody?20:30,height=photoBody?18:32;
+        return `<g class="cabin-seat" aria-hidden="true"${transform}><rect x="${x-width/2}" y="${y-11}" width="${width}" height="${height}" rx="5" fill="#343d46" stroke="#89939d"/><path d="M${x-width/4} ${y-5} h${width/2}" stroke="#89939d" stroke-linecap="round"/></g>`;
+      }
+      const h=levelFor(heat),c=levelFor(cool),color=h>0?'#ef4444':c>0?'#38bdf8':'#89939d',level=Math.max(h||0,c||0),entity=h>0?heat:c>0?cool:heat||cool;
+      const label=[heat,cool].filter(Boolean).map(id=>(this.state[id]?.attributes?.friendly_name||id)+': '+(this.state[id]?.state??'unknown')).join(' / ');
+      if(photoBody){
+        return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}" style="cursor:pointer"><title>${escape(label)}</title><rect x="${x-12}" y="${y-13}" width="24" height="22" rx="5" fill="#222529" stroke="${color}" stroke-width="1"/>${[0,1,2].map(i=>`<path d="M${x-6+i*6} ${y-9} q-3 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="1.5" stroke-linecap="round"/>`).join('')}</g>`;
+      }
+      return `<g role="button" tabindex="0" data-cabin-heat="${escape(heat||'')}" data-cabin-cool="${escape(cool||'')}" aria-label="${escape(label)}"${transform}><title>${escape(label)}</title><rect x="${x-8}" y="${y-17}" width="16" height="8" rx="3" fill="#929ca6"/><rect x="${x-16}" y="${y-10}" width="32" height="39" rx="8" fill="#414b55" stroke="${color}" stroke-width="1.5"/><rect x="${x-13}" y="${y+19}" width="26" height="9" rx="4" fill="#697580"/>${[0,1,2].map(i=>`<path d="M${x-8+i*8} ${y-2} q-5 5 0 11" fill="none" stroke="${i<level?color:'#929ca6'}" stroke-width="2" stroke-linecap="round"/>`).join('')}</g>`;
+    }).join('')+(climate.steering_entity?(()=>{const id=climate.steering_entity,l=levelFor(id),color=l>0?'#ef4444':'#89939d';return `<g role="button" tabindex="0" data-cabin-heat="${escape(id)}" data-cabin-cool="" transform="${photoBody?'translate(0 -8)':''}" aria-label="${escape(this.state[id]?.attributes?.friendly_name||id)}"><circle cx="${steeringX}" cy="128" r="13" style="fill:transparent;stroke:none;pointer-events:all"/><circle cx="${steeringX}" cy="128" r="8" style="fill:none;stroke:${color};stroke-width:1"/><path d="M${steeringX-6} 128 H${steeringX+6} M${steeringX} 128 V134" style="fill:none;stroke:${color};stroke-width:1;stroke-linecap:round"/>${[0,1,2].map(i=>`<rect x="${steeringX-5+i*4}" y="122" width="3" height="2" rx="1" fill="${i<l?color:'#89939d'}"/>`).join('')}</g>`;})():'');
+    const climateState=this.state[climate.climate_entity],temperatureState=this.state[climate.temperature_entity];
+    const current=number(temperatureState?.attributes?.current_temperature??temperatureState?.state??climateState?.attributes?.current_temperature),target=number(climateState?.attributes?.temperature);
+    const unitTemp=temperatureState?.attributes?.unit_of_measurement||this._hass?.config?.unit_system?.temperature||'°C';
+    const presets=climateState?.attributes?.preset_modes;
+    const frontDefrost=climate.front_defrost_entity||
+      (presets?.includes('defrost')&&presets.includes('none')?climate.climate_entity:'');
+    const climateButtons=[['maximum_heating_entity','mdi:fire','Calentar'],['maximum_cooling_entity','mdi:snowflake','Enfriar'],['front_defrost_entity','mdi:car-defrost-front','Desempañar delantero'],['defrost_entity','mdi:car-defrost-rear','Desempañar trasero'],['all_off','mdi:power-off','Apagar todo']];
+    const cabinPanel=Object.entries(climate).some(([key,value])=>key.endsWith('_entity')&&Boolean(value))?`<div class="cabin-climate" style="padding:8px 12px;text-align:center"><div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap">${current!==null?`<span>${this.t('Temperatura interior')}: ${escape(format(current,1,this.lang))} ${escape(unitTemp)}</span>`:''}${target!==null?`<span>${this.t('Temperatura objetivo')}: <button type="button" data-cabin-temp="-1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="−" ${target<=Number(climateState.attributes.min_temp)?'disabled':''}>−</button> ${escape(format(target,1,this.lang))} ${escape(unitTemp)} <button type="button" data-cabin-temp="1" data-cabin-target="${escape(climate.climate_entity)}" aria-label="+" ${target>=Number(climateState.attributes.max_temp)?'disabled':''}>+</button></span>`:''}</div><div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px">${climateButtons.filter(([key])=>key==='all_off'?this.cabinPowerEntities(climate).length:key==='front_defrost_entity'?frontDefrost:climate[key]).map(([key,icon,label])=>{const entity=(key==='front_defrost_entity'?frontDefrost:climate[key])||'',defrost=key==='front_defrost_entity'||key==='defrost_entity',value=defrost&&entity.startsWith('climate.')?(this.state[entity]?.attributes?.preset_mode==='defrost'?'on':'off'):this.state[entity]?.state,activeColor=value==='on'?({maximum_heating_entity:'var(--error-color,#ef4444)',maximum_cooling_entity:'var(--info-color,#38bdf8)',front_defrost_entity:'#eab308',defrost_entity:'#eab308'})[key]:undefined;return `${key==='all_off'?'<span aria-hidden="true" style="flex-basis:100%;height:0"></span>':''}<button type="button" data-cabin-action="${escape(key)}" data-cabin-block="${escape(block.id)}" data-cabin-target="${escape(entity)}" style="display:inline-flex;align-items:center;gap:4px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:${activeColor||'var(--primary-text-color)'};${activeColor?'border-color:'+activeColor:''}" aria-label="${escape(this.t(label))}"><ha-icon icon="${icon}"></ha-icon>${escape(this.t(label))}</button>`;}).join('')}</div></div>`:'';
+    const bodyStatus=(key,label,path,onStates,color)=>{
+      const id=climate[key];if(!id)return '';
+      const state=String(this.state[id]?.state??'unknown').toLowerCase();
+      const unknown=['unknown','unavailable',''].includes(state);
+      const active=onStates.includes(state);
+      const portState=String(this.state[id]?.attributes?.port_state??'').trim().toLowerCase();
+      const statusColor=key==='charge_port_entity'?(portState?portState==='connected':!id.startsWith('cover.')&&active)?'#f59e0b':'#38bdf8':unknown?'#eab308':active?color:'#64748b';
+      const readOnly=key==='charge_port_entity';
+      const accessibleState=escape(this.t(label)+': '+state);
+      return `<g ${readOnly?'role="img"':`role="button" tabindex="0" data-entity="${escape(id)}"`} aria-label="${accessibleState}"><title>${accessibleState}</title>${readOnly?'':`<path d="${path}" fill="none" stroke="transparent" stroke-width="16"/>`}<path d="${path}" fill="none" stroke="${statusColor}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${unknown?'3 3':'none'}"/></g>`;
+    };
+    const chargePortPaths={rear_right:'M232 245 L232 258',rear_left:'M128 245 L128 258',front_right:'M232 92 L232 105',front_left:'M128 92 L128 105',front_center:'M173 38 H187',rear_center:'M173 327 H187'};
+    const bodyStatuses=bodyStatus('headlights_entity','Luces delanteras','M138 61 Q147 49 159 48 M201 48 Q213 49 222 61',['on'],'#fef3c7')+
+      bodyStatus('rear_lights_entity','Luces traseras','M138 304 Q180 322 222 304',['on'],'#ef4444')+
+      bodyStatus('charge_port_entity','Puerto de carga',chargePortPaths[block.vehicle_charge_port_position]||chargePortPaths.rear_right,['on','open'],'#38bdf8');
     const gear=block.gear_entity?stateText(this.state[block.gear_entity],{},this.lang):'';
-    const gearSvg=block.gear_entity?`<g class="gear-position" role="button" tabindex="0" data-entity="${escape(block.gear_entity)}" aria-label="${escape(this.t('Marcha')+': '+gear)}"><text x="180" y="164" class="unit">${escape(this.label(block.gear_name)||this.t('Marcha'))}</text><text x="180" y="195" class="gear-value">${escape(gear)}</text></g>`:'';
-    return `<svg class="car ${expanded?'vehicle-map':''}" viewBox="0 0 360 350" aria-label="${escape(this.t('Mapa del vehículo'))}"><text x="180" y="20" class="unit">${this.t('DELANTE')}</text><rect x="126" y="35" width="108" height="295" rx="47" class="body"/><path d="M140 100 Q180 80 220 100 L215 130 L145 130 Z M145 235 L215 235 L218 270 Q180 285 142 270 Z" class="glass"/>${[[115,75],[230,75],[115,260],[230,260]].map(([x,y])=>`<rect x="${x}" y="${y}" width="15" height="44" rx="6" class="wheel"/>`).join('')}${shapes}${gearSvg}${values}</svg><div data-tyre-advice="${escape(block.id)}">${this.pressureAdvice(block)}</div>`;
+    const gearSvg=block.gear_entity?`<g class="gear-position" role="button" tabindex="0" data-entity="${escape(block.gear_entity)}" aria-label="${escape(this.t('Marcha')+': '+gear)}"><text x="180" y="155" class="unit">${escape(this.label(block.gear_name)||this.t('Marcha'))}</text><text x="180" y="183" class="gear-value">${escape(gear)}</text></g>`:'';
+    if(photoBody){
+      const imageId=escape('reference-'+block.id);
+      return `<svg class="car vehicle-map" viewBox="0 0 360 350" aria-label="${escape(this.t('Mapa del vehículo'))}">${renderReferenceVehicle(parts,imageId)}${gear?`<g class="gear-position" role="button" tabindex="0" data-entity="${escape(block.gear_entity)}" aria-label="${escape(this.t('Marcha')+': '+gear)}"><text x="180" y="178" text-anchor="middle" style="font-size:12px;fill:#fff">${escape(gear)}</text></g>`:''}${cabinSvg}${bodyStatuses}${values}</svg>${cabinPanel}<div data-tyre-advice="${escape(block.id)}">${this.pressureAdvice(block)}</div>`;
+    }
+    return `<svg class="car ${expanded?'vehicle-map':''}" viewBox="0 0 360 350" aria-label="${escape(this.t('Mapa del vehículo'))}"><text x="180" y="20" class="unit">${this.t('DELANTE')}</text>${modernBody?`<defs><linearGradient id="paint-${escape(block.id)}" x1="0" x2="1"><stop stop-color="${paint[0]}"/><stop offset=".14" stop-color="${paint[1]}"/><stop offset=".32" stop-color="${paint[2]}"/><stop offset=".52" stop-color="${paint[3]}"/><stop offset=".78" stop-color="${paint[4]}"/><stop offset="1" stop-color="${paint[5]}"/></linearGradient><linearGradient id="glass-${escape(block.id)}" x2=".2" y2="1"><stop stop-color="#526675"/><stop offset=".45" stop-color="#18242e"/><stop offset="1" stop-color="#344653"/></linearGradient><radialGradient id="cabin-${escape(block.id)}"><stop stop-color="#45515b"/><stop offset="1" stop-color="#151c23"/></radialGradient><linearGradient id="trim-${escape(block.id)}" x2="0" y2="1"><stop stop-color="#b5c0ca"/><stop offset=".45" stop-color="#39444e"/><stop offset="1" stop-color="#8995a0"/></linearGradient></defs><path d="${bodyPath}" fill="#000" opacity=".22" transform="translate(3 4)"/><path d="${bodyPath}" class="body" style="fill:url(#paint-${escape(block.id)});stroke:#aab5bf;stroke-width:1.5"/><path d="M132 87 Q132 44 180 40 Q228 44 228 87 M132 276 Q132 320 180 324 Q228 320 228 276" fill="none" stroke="#e1e8ed" opacity=".65" stroke-width="1.5"/><path d="M133 89 Q136 43 180 42 Q224 43 227 89 L215 99 Q180 86 145 99Z" fill="url(#paint-${escape(block.id)})" opacity=".85"/><path d="M140 100 Q180 80 220 100 L215 130 L145 130 Z M145 235 L215 235 L218 270 Q180 285 142 270 Z" class="glass" style="fill:url(#glass-${escape(block.id)})"/><path d="M145 132 L215 132 L220 234 L140 234Z" fill="url(#cabin-${escape(block.id)})" stroke="#85919d" stroke-width=".8"/><path d="M145 133 Q180 125 215 133 L212 143 Q180 137 148 143Z" fill="url(#trim-${escape(block.id)})"/><path d="M174 143 H186 L188 233 H172Z" fill="#222b33" stroke="#53616d" stroke-width=".7"/><path d="M137 145 L142 230 M223 145 L218 230" stroke="#a9b5bf" stroke-width="2" opacity=".55"/><path d="M145 102 Q180 88 215 102 M149 240 H211" fill="none" stroke="#b8d2e3" opacity=".35" stroke-width="2"/><path d="M140 74 Q180 53 220 74 M140 288 Q180 306 220 288" fill="none" stroke="${paint[2]}" opacity=".55" stroke-width="1.5"/><path d="M132 167 h5 M223 167 h5 M132 220 h5 M223 220 h5" stroke="#d4dce4" stroke-width="2" stroke-linecap="round"/><path d="M126 117 L111 111 Q105 112 108 120 L126 127 M234 117 L249 111 Q255 112 252 120 L234 127" fill="#87939e" stroke="#b3bec8"/><path d="M129 137 V183 M231 137 V183 M129 191 V239 M231 191 V239" stroke="#bac4ce" opacity=".6" stroke-width="2"/><path d="M138 61 Q147 49 159 48 M201 48 Q213 49 222 61 M138 304 Q180 322 222 304" fill="none" stroke="#c1cad2" stroke-width="3" stroke-linecap="round"/>`:`<rect x="126" y="35" width="108" height="295" rx="47" class="body"/><path d="M140 100 Q180 80 220 100 L215 130 L145 130 Z M145 235 L215 235 L218 270 Q180 285 142 270 Z" class="glass"/>`}${[[115,75],[230,75],[115,260],[230,260]].map(([x,y])=>`<rect x="${x}" y="${y}" width="15" height="44" rx="6" class="wheel"/>`).join('')}${shapes}${gearSvg}${cabinSvg}${bodyStatuses}${values}</svg>${cabinPanel}<div data-tyre-advice="${escape(block.id)}">${this.pressureAdvice(block)}</div>`;
   }
   pressureAdvice(block){
     const info=tyreAdvice(block,this.state);if(!info)return '';
@@ -251,6 +482,99 @@ export class VEBuilderCard extends HTMLElement {
     this.shadowRoot.querySelectorAll('[data-field]').forEach(el=>el.addEventListener('click',()=>this.activate(fields.find(f=>f.id===el.dataset.field))));
     const statuses=this.config.blocks.flatMap(b=>b.vehicle_status??[]);
     this.shadowRoot.querySelectorAll('[data-vehicle-status]').forEach(el=>el.addEventListener('click',()=>{const item=statuses.find(item=>item.id===el.dataset.vehicleStatus);if(item?.entity&&this.state[item.entity])this.moreInfo(item.entity);}));
+    this.shadowRoot.querySelectorAll('[data-cabin-temp]').forEach(el=>el.addEventListener('click',async()=>{
+      const id=el.dataset.cabinTarget,st=this.state[id],a=st?.attributes;
+      if(!id?.startsWith('climate.')||!a||st.state==='unavailable'||this._cabinActionPending)return;
+      const target=Number(a.temperature),min=Number(a.min_temp),max=Number(a.max_temp),step=Number(a.target_temp_step??1);
+      if(![target,min,max,step].every(Number.isFinite)||step<=0||min>max)return;
+      const temperature=Math.max(min,Math.min(max,Number((target+Number(el.dataset.cabinTemp)*step).toFixed(3))));
+      if(temperature===target)return;
+      this._cabinActionPending=true;
+      try{await this._hass.callService('climate','set_temperature',{entity_id:id,temperature});}
+      catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
+      finally{this._cabinActionPending=false;}
+    }));
+    this.shadowRoot.querySelectorAll('[data-cabin-action]').forEach(el=>{
+      const target=el.dataset.cabinTarget;
+      let timer,pointer,longPress=false;
+      const cancelPress=()=>{clearTimeout(timer);pointer=undefined;};
+      const openEntity=()=>{
+        cancelPress();
+        if(!el.isConnected)return;
+        longPress=true;
+        const front=el.dataset.cabinAction==='front_defrost_entity';
+        const rear=el.dataset.cabinAction==='defrost_entity';
+        if((front&&(target.startsWith('climate.')||target.startsWith('switch.')))||(rear&&target.startsWith('switch.'))){
+          this.openDefrost(target,front?'Desempañar delantero':'Desempañar trasero',()=>el.click());
+        }else this.moreInfo(target);
+      };
+      if(target){
+        el.addEventListener('pointerdown',event=>{
+          if(!event.isPrimary||event.button!==0)return;
+          cancelPress();
+          longPress=false;
+          pointer={id:event.pointerId,x:event.clientX,y:event.clientY};
+          timer=setTimeout(openEntity,600);
+        });
+        el.addEventListener('pointermove',event=>{
+          if(pointer?.id===event.pointerId&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>10)cancelPress();
+        });
+        for(const type of ['pointerup','pointercancel','pointerleave'])el.addEventListener(type,cancelPress);
+        el.addEventListener('contextmenu',event=>{
+          event.preventDefault();
+          if(!longPress)openEntity();
+        });
+      }
+      el.addEventListener('click',async event=>{
+        if(longPress&&event.detail!==0){longPress=false;return;}
+        if(el.dataset.cabinAction==='all_off'){await this.turnOffCabin(el.dataset.cabinBlock);return;}
+        const id=el.dataset.cabinTarget,key=el.dataset.cabinAction,domain=id.split('.')[0],st=this.state[id];
+        if(!st||st.state==='unavailable'||(domain==='switch'&&st.state==='unknown'))return;
+        let service;
+        const frontPreset=domain==='climate'&&key==='front_defrost_entity';
+        if(frontPreset)service='set_preset_mode';
+        else if(domain==='switch')service=key==='climate_entity'||st.state==='on'?'turn_off':'turn_on';
+        else if(domain==='button')service='press';
+        else{this.moreInfo(id);return;}
+        if(this._cabinActionPending)return;
+        this._cabinActionPending=true;
+        try{await this._hass.callService(domain,service,{entity_id:id,...(frontPreset?{preset_mode:st.attributes?.preset_mode==='defrost'?'none':'defrost'}:{})});}
+        catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
+        finally{this._cabinActionPending=false;}
+      });
+    });
+    this.shadowRoot.querySelectorAll('[data-cabin-heat]').forEach(el=>{
+      const heat=el.dataset.cabinHeat,cool=el.dataset.cabinCool;
+      let timer,pointer,longPress=false;
+      const cancelPress=()=>{clearTimeout(timer);pointer=undefined;};
+      el.addEventListener('pointerdown',event=>{
+        if(!event.isPrimary||event.button!==0)return;
+        cancelPress();
+        longPress=false;
+        pointer={id:event.pointerId,x:event.clientX,y:event.clientY};
+        timer=setTimeout(()=>{
+          if(!el.isConnected)return;
+          longPress=true;
+          this.openCabinSeat(heat,cool);
+        },600);
+      });
+      el.addEventListener('pointermove',event=>{
+        if(pointer?.id===event.pointerId&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>10)cancelPress();
+      });
+      for(const type of ['pointerup','pointercancel','pointerleave'])el.addEventListener(type,cancelPress);
+      el.addEventListener('click',event=>{
+        if(longPress){longPress=false;event.preventDefault();return;}
+        this.cycleCabinSeat(heat,cool);
+      });
+      el.addEventListener('contextmenu',event=>{
+        event.preventDefault();
+        if(!pointer||longPress)return;
+        cancelPress();
+        longPress=true;
+        this.openCabinSeat(heat,cool);
+      });
+      el.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();this.cycleCabinSeat(heat,cool,event.shiftKey);}else if(event.key==='ContextMenu'){event.preventDefault();this.openCabinSeat(heat,cool);}});
+    });
     this.shadowRoot.querySelectorAll('[data-entity]').forEach(el=>{const open=()=>this.moreInfo(el.dataset.entity);el.addEventListener('click',open);if(el.localName!=='button')el.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();open();}});});
     this.shadowRoot.querySelectorAll('[data-limit]').forEach(el=>{el.addEventListener('input',()=>{this._editingSlider=true;const f=fields.find(f=>f.id===el.dataset.limit);[...this.shadowRoot.querySelectorAll('[data-limit-label]')].find(label=>label.dataset.limitLabel===el.dataset.limit).textContent=`${format(el.value,f.decimals,this.lang)} ${f.unit??this.state[f.entity]?.attributes.unit_of_measurement??''}`;});el.addEventListener('change',async()=>{const f=fields.find(f=>f.id===el.dataset.limit);try{await this._hass.callService(f.entity.startsWith('number.')?'number':'input_number','set_value',{entity_id:f.entity,value:Number(el.value)});this.feedback=this.t('Límite enviado.');}catch{this.feedback=this.t('No se pudo guardar el límite.');}finally{this._editingSlider=false;this._dirty=true;this.render();}});el.addEventListener('blur',()=>{if(this._editingSlider){this._editingSlider=false;this.render();}});});
     this._mapHosts=[...this.shadowRoot.querySelectorAll('[data-map]')];

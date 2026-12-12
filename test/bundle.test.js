@@ -322,3 +322,99 @@ test('daily energy renders a full stacked bar and total above the legend',()=>{
 test('stacked energy segments reset inherited span margin',()=>{
  assert.match(chargingSourceStyles,/\.source-stack-fill\{[^}]*margin:0/);
 });
+
+test('cabin seat controls cycle numeric levels and block conflicting modes',async()=>{
+ const registry=new Map();class Element{attachShadow(){this.shadowRoot={innerHTML:'',querySelectorAll:()=>[]};}}
+ vm.runInNewContext(readFileSync('dist/ve-builder-card.js','utf8'),{HTMLElement:Element,customElements:{get:k=>registry.get(k),define:(k,v)=>registry.set(k,v)},window:{},console:{info(){}},structuredClone});
+ const Card=registry.get('ve-builder-card'),card=new Card(),calls=[];
+ const heat='number.seat_heat',cool='switch.seat_cool';
+ card.setConfig({blocks:[{id:'map',type:'tyres',cabin_climate:{driver_heating_entity:heat,driver_ventilation_entity:cool,mode_selection:'manual'}}]});
+ const states={[heat]:{state:'0',attributes:{min:0,max:3,step:1}},[cool]:{state:'off',attributes:{}}};
+ card.hass={language:'en',states,callService:async(...args)=>calls.push(args)};
+ await card.cycleCabinSeat(heat,cool);
+ assert.equal(calls.length,1);assert.equal(calls[0][0],'number');assert.equal(calls[0][1],'set_value');assert.equal(calls[0][2].value,1);
+ states[heat].state='3';await card.cycleCabinSeat(heat,cool);
+ assert.equal(calls[1][2].value,0);
+ states[heat].state='1';states[cool].state='on';await card.cycleCabinSeat(heat,cool);
+ assert.equal(calls.length,4);
+ assert.equal(calls[2][1],'set_value');assert.equal(calls[2][2].value,0);
+ assert.equal(calls[3][1],'turn_off');assert.equal(calls[3][2].entity_id,cool);
+ calls.length=0;
+ card.hass={language:'en',states,callService:async(...args)=>{
+   calls.push(args);
+   if(args[2].entity_id===heat)throw new Error('Heating command failed');
+ }};
+ await card.cycleCabinSeat(heat,cool);
+ assert.deepEqual(calls.map(call=>call[2].entity_id),[heat,cool]);
+ calls.length=0;
+ states[heat].state='0';states[cool].state='unknown';
+ await card.cycleCabinSeat(heat,cool);
+ assert.equal(calls.length,0);
+});
+
+test('photographic map highlights each opening independently', async () => {
+  const {renderReferenceVehicle} = await import('../src/vehicle-reference.js');
+  const render = (key, status) => renderReferenceVehicle([
+    {key, status, f:{entity:'binary_sensor.opening'}, label:'Opening', text:'Open'},
+  ], 'photo-test');
+  assert.match(render('front_left','open'), /clip-path="url\(#photo-test-front_left\)"/);
+  assert.doesNotMatch(render('front_left','closed'), /data-entity="binary_sensor.opening"/);
+  const window = render('window_front_left','open');
+  assert.match(window, /data-entity="binary_sensor.opening"/);
+  assert.doesNotMatch(window, /clip-path="url\(#photo-test-front_left\)"/);
+  assert.match(render('trunk','open'), /data-entity="binary_sensor.opening"/);
+});
+
+test('vehicle maps show the selected seating layout with optional seat controls', () => {
+  const registry = new Map();
+  class Element {
+    attachShadow() { this.shadowRoot = {innerHTML:'', querySelectorAll:() => []}; }
+  }
+  vm.runInNewContext(readFileSync('dist/ve-builder-card.js', 'utf8'), {
+    HTMLElement:Element, customElements:{get:key => registry.get(key), define:(key,value) => registry.set(key,value)},
+    window:{}, console:{info() {}}, structuredClone,
+  });
+  const Card = registry.get('ve-builder-card');
+  const render = (layout, style, cabinClimate = {}) => {
+    const card = new Card();
+    card.setConfig({blocks:[{id:'map',type:'tyres',vehicle_seat_layout:layout,vehicle_body_style:style,cabin_climate:cabinClimate}]});
+    card.hass = {language:'en',states:{}};
+    return card.shadowRoot.innerHTML;
+  };
+  const neutralSeats = html => (html.match(/class="cabin-seat"/g) || []).length;
+  for (const style of ['suv','reference']) {
+    assert.equal(neutralSeats(render('auto',style)),0);
+    assert.equal(neutralSeats(render('two',style)),2);
+    assert.equal(neutralSeats(render('four',style)),4);
+    assert.equal(neutralSeats(render('five',style)),5);
+    const climate = {rear_center_heating_entity:'select.centre_seat'};
+    const five = render('five',style,climate);
+    assert.equal(neutralSeats(five),4);
+    assert.match(five,/data-cabin-heat="select.centre_seat"/);
+    assert.doesNotMatch(render('four',style,climate),/data-cabin-heat="select.centre_seat"/);
+  }
+});
+
+test('shared window positions produce separate outlines and opening alerts', async () => {
+  const {collectCardAlerts} = await import('../src/core.js');
+  const registry = new Map();
+  class Element {
+    attachShadow() { this.shadowRoot = {innerHTML:'', querySelectorAll:() => []}; }
+  }
+  vm.runInNewContext(readFileSync('dist/ve-builder-card.js','utf8'), {
+    HTMLElement:Element, customElements:{get:key => registry.get(key), define:(key,value) => registry.set(key,value)},
+    window:{}, console:{info() {}}, structuredClone,
+  });
+  const entity = 'cover.car_windows';
+  const config = {alerts:{enabled:true},blocks:[{id:'map',type:'tyres',vehicle_body_style:'suv',
+    body_parts:Object.fromEntries(['front_left','front_right','rear_left','rear_right'].map(position => [
+      'window_'+position,{entity,attribute_path:'positions.'+position,open_below:100},
+    ])),
+  }]};
+  const states = {[entity]:{state:'open',attributes:{positions:{front_left:30,front_right:100,rear_left:65}}}};
+  assert.equal(collectCardAlerts(config,states).length,2);
+  const card = new (registry.get('ve-builder-card'))();
+  card.setConfig(config);
+  card.hass = {language:'es',states};
+  assert.equal((card.shadowRoot.innerHTML.match(/class="window-outline"/g) || []).length,2);
+});
