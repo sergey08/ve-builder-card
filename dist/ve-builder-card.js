@@ -2553,7 +2553,7 @@ for(const [key,labels] of Object.entries({
   ]
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
 
-const VERSION = '1.10.0-beta.9';
+const VERSION = '1.10.0-beta.10';
 const TYPES = {start:'Inicio con imagen', fields:'Datos y sensores', modes:'Botones de selección', battery:'Batería', power:'Potencia de carga', limits:'Controles deslizantes', actions:'Botones de acciones', map:'Mapa de ubicación', expenses:'Gastos y ahorro', tyres:'Estado del vehículo'};
 const BLOCK_DESCRIPTIONS = {"start": "Imagen del coche, datos destacados y estado de carga.", "fields": "Valores de sensores, información y barras de progreso.", "battery": "Nivel de batería y controles de carga.", "modes": "Opciones con estado activo o inactivo, como los modos de carga.", "power": "Potencia real de carga, escala y datos relacionados.", "limits": "Ajustes numéricos mediante input_number, como límites de carga.", "actions": "Interruptores, cerraduras y acciones mediante botones.", "map": "Posición y recorrido del vehículo sobre un mapa.", "expenses": "Precios de referencia, costes y ahorros por periodos.", "tyres": "Diagrama con neumáticos, puertas, capó, maletero y marcha."};
 const POSITIONS = {front_left:'Delantera izquierda', front_right:'Delantera derecha', rear_left:'Trasera izquierda', rear_right:'Trasera derecha'};
@@ -3926,6 +3926,28 @@ class VEBuilderCard extends HTMLElement {
     }
     dialog.append(status);const close=document.createElement('button');close.textContent=this.t('Cerrar');close.style.marginTop='16px';close.onclick=()=>dialog.close();dialog.append(close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});this.shadowRoot.append(dialog);dialog.showModal();
   }
+  openFrontDefrost(entity,toggle){
+    const dialog=document.createElement('dialog');
+    dialog.style.cssText='background:var(--card-background-color,#202124);color:var(--primary-text-color,#fff);border:1px solid var(--divider-color,#555);border-radius:16px;padding:20px;max-width:90vw';
+    dialog.setAttribute('aria-label',this.t('Desempañar delantero'));
+    const title=document.createElement('h3');
+    title.textContent=this.t('Desempañar delantero');
+    const active=this.state[entity]?.attributes?.preset_mode==='defrost';
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=this.t(active?'Apagar':'Encender');
+    button.setAttribute('aria-pressed',String(active));
+    button.onclick=()=>{dialog.close();toggle();};
+    const close=document.createElement('button');
+    close.type='button';
+    close.textContent=this.t('Cerrar');
+    close.autofocus=true;
+    close.onclick=()=>dialog.close();
+    dialog.append(title,button,close);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    this.shadowRoot.append(dialog);
+    dialog.showModal();
+  }
   moreInfo(entity){if(entity&&this.state[entity])this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity},bubbles:true,composed:true}));}
   date(entity){const date=Date.parse(this.state[entity]?.last_updated);return Number.isFinite(date)?new Date(date).toLocaleString(this.lang):this.t('Sin fecha');}
   severity(field,value=this.state[field.entity]?.state){const severity=valueSeverity(value,field.colors);return severity?'value-'+severity:'';}
@@ -4219,7 +4241,9 @@ class VEBuilderCard extends HTMLElement {
         cancelPress();
         if(!el.isConnected)return;
         longPress=true;
-        this.moreInfo(target);
+        if(el.dataset.cabinAction==='front_defrost_entity'&&target.startsWith('climate.')){
+          this.openFrontDefrost(target,()=>el.click());
+        }else this.moreInfo(target);
       };
       if(target){
         el.addEventListener('pointerdown',event=>{

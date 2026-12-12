@@ -184,6 +184,28 @@ export class VEBuilderCard extends HTMLElement {
     }
     dialog.append(status);const close=document.createElement('button');close.textContent=this.t('Cerrar');close.style.marginTop='16px';close.onclick=()=>dialog.close();dialog.append(close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});this.shadowRoot.append(dialog);dialog.showModal();
   }
+  openFrontDefrost(entity,toggle){
+    const dialog=document.createElement('dialog');
+    dialog.style.cssText='background:var(--card-background-color,#202124);color:var(--primary-text-color,#fff);border:1px solid var(--divider-color,#555);border-radius:16px;padding:20px;max-width:90vw';
+    dialog.setAttribute('aria-label',this.t('Desempañar delantero'));
+    const title=document.createElement('h3');
+    title.textContent=this.t('Desempañar delantero');
+    const active=this.state[entity]?.attributes?.preset_mode==='defrost';
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=this.t(active?'Apagar':'Encender');
+    button.setAttribute('aria-pressed',String(active));
+    button.onclick=()=>{dialog.close();toggle();};
+    const close=document.createElement('button');
+    close.type='button';
+    close.textContent=this.t('Cerrar');
+    close.autofocus=true;
+    close.onclick=()=>dialog.close();
+    dialog.append(title,button,close);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    this.shadowRoot.append(dialog);
+    dialog.showModal();
+  }
   moreInfo(entity){if(entity&&this.state[entity])this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity},bubbles:true,composed:true}));}
   date(entity){const date=Date.parse(this.state[entity]?.last_updated);return Number.isFinite(date)?new Date(date).toLocaleString(this.lang):this.t('Sin fecha');}
   severity(field,value=this.state[field.entity]?.state){const severity=valueSeverity(value,field.colors);return severity?'value-'+severity:'';}
@@ -477,7 +499,9 @@ export class VEBuilderCard extends HTMLElement {
         cancelPress();
         if(!el.isConnected)return;
         longPress=true;
-        this.moreInfo(target);
+        if(el.dataset.cabinAction==='front_defrost_entity'&&target.startsWith('climate.')){
+          this.openFrontDefrost(target,()=>el.click());
+        }else this.moreInfo(target);
       };
       if(target){
         el.addEventListener('pointerdown',event=>{
