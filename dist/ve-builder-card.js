@@ -2553,7 +2553,7 @@ for(const [key,labels] of Object.entries({
   ]
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
 
-const VERSION = '1.10.0-beta.11';
+const VERSION = '1.10.0-beta.12';
 const TYPES = {start:'Inicio con imagen', fields:'Datos y sensores', modes:'Botones de selección', battery:'Batería', power:'Potencia de carga', limits:'Controles deslizantes', actions:'Botones de acciones', map:'Mapa de ubicación', expenses:'Gastos y ahorro', tyres:'Estado del vehículo'};
 const BLOCK_DESCRIPTIONS = {"start": "Imagen del coche, datos destacados y estado de carga.", "fields": "Valores de sensores, información y barras de progreso.", "battery": "Nivel de batería y controles de carga.", "modes": "Opciones con estado activo o inactivo, como los modos de carga.", "power": "Potencia real de carga, escala y datos relacionados.", "limits": "Ajustes numéricos mediante input_number, como límites de carga.", "actions": "Interruptores, cerraduras y acciones mediante botones.", "map": "Posición y recorrido del vehículo sobre un mapa.", "expenses": "Precios de referencia, costes y ahorros por periodos.", "tyres": "Diagrama con neumáticos, puertas, capó, maletero y marcha."};
 const POSITIONS = {front_left:'Delantera izquierda', front_right:'Delantera derecha', rear_left:'Trasera izquierda', rear_right:'Trasera derecha'};
@@ -4078,7 +4078,9 @@ class VEBuilderCard extends HTMLElement {
       const active=onStates.includes(state);
       const portState=String(this.state[id]?.attributes?.port_state??'').trim().toLowerCase();
       const statusColor=key==='charge_port_entity'?(portState?portState==='connected':!id.startsWith('cover.')&&active)?'#f59e0b':'#38bdf8':unknown?'#eab308':active?color:'#64748b';
-      return `<g role="button" tabindex="0" data-entity="${escape(id)}" aria-label="${escape(this.t(label)+': '+state)}"><title>${escape(this.t(label)+': '+state)}</title><path d="${path}" fill="none" stroke="transparent" stroke-width="16"/><path d="${path}" fill="none" stroke="${statusColor}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${unknown?'3 3':'none'}"/></g>`;
+      const readOnly=key==='charge_port_entity';
+      const accessibleState=escape(this.t(label)+': '+state);
+      return `<g ${readOnly?'role="img"':`role="button" tabindex="0" data-entity="${escape(id)}"`} aria-label="${accessibleState}"><title>${accessibleState}</title>${readOnly?'':`<path d="${path}" fill="none" stroke="transparent" stroke-width="16"/>`}<path d="${path}" fill="none" stroke="${statusColor}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${unknown?'3 3':'none'}"/></g>`;
     };
     const chargePortPaths={rear_right:'M232 245 L232 258',rear_left:'M128 245 L128 258',front_right:'M232 92 L232 105',front_left:'M128 92 L128 105',front_center:'M173 38 H187',rear_center:'M173 327 H187'};
     const bodyStatuses=bodyStatus('headlights_entity','Luces delanteras','M138 61 Q147 49 159 48 M201 48 Q213 49 222 61',['on'],'#fef3c7')+
