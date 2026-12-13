@@ -17,6 +17,8 @@ To configure **Statistics**, select the section in the visual editor and assign 
 
 <img src="assets/screenshots/statistics-111-en.webp" alt="New Statistics card in Home Assistant" width="420">
 
+<img src="assets/screenshots/recent-charges-111-en.webp" alt="Recent charges with grid cost and solar savings by session" width="360">
+
 ## New in 1.10.1 · Vehicle map and cabin controls
 
 The vehicle map uses a photographic view. It shows doors, windows, bonnet, boot, tyre pressures and gear when their entities are configured. Openings are highlighted individually. The charging-port indicator is read-only.

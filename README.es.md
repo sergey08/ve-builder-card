@@ -17,6 +17,8 @@ Para configurar **Estadísticas**, añade el apartado desde el editor visual y s
 
 <img src="assets/screenshots/statistics-111-es.webp" alt="Nueva tarjeta de Estadísticas en Home Assistant" width="420">
 
+<img src="assets/screenshots/recent-charges-111-es.webp" alt="Cargas recientes con coste de red y ahorro solar por sesión" width="360">
+
 ## Novedades de la 1.10.1 · Mapa y climatización
 
 El mapa utiliza una vista fotográfica. Muestra puertas, ventanillas, capó, maletero, presiones y marcha cuando se configuran sus entidades. Cada apertura se resalta por separado. El indicador de la toma de carga es informativo.
