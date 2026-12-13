@@ -2208,6 +2208,10 @@ Object.assign(EN,{
   "Manual": "Manual",
   "Calentar": "Heat",
   "Enfriar": "Cool",
+  "Desde": "From",
+  "Hasta": "To",
+  "Aplicar": "Apply",
+  "Personalizado": "Custom",
   "Estadísticas": "Statistics",
   "Histórico de distancia, carga y coste.": "Distance, charging and cost history.",
   "Distancia recorrida": "Distance travelled",
@@ -2570,4 +2574,11 @@ for(const [key,labels] of Object.entries({
   'Configura los sensores de estadísticas.':['Statistiksensoren konfigurieren.','Configurez les capteurs de statistiques.','Configura i sensori delle statistiche.','Configure os sensores de estatísticas.','Configureer de statistieksensoren.'],
   'Cargando estadísticas…':['Statistiken werden geladen…','Chargement des statistiques…','Caricamento delle statistiche…','A carregar estatísticas…','Statistieken laden…'],
   'Estadísticas no disponibles.':['Statistiken nicht verfügbar.','Statistiques indisponibles.','Statistiche non disponibili.','Estatísticas indisponíveis.','Statistieken niet beschikbaar.']
+})){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
+
+for(const [key,labels] of Object.entries({
+  'Desde':['Von','Du','Dal','De','Van'],
+  'Hasta':['Bis','Au','Al','Até','Tot'],
+  'Aplicar':['Anwenden','Appliquer','Applica','Aplicar','Toepassen'],
+  'Personalizado':['Benutzerdefiniert','Personnalisé','Personalizzato','Personalizado','Aangepast']
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
