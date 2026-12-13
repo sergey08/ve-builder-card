@@ -383,7 +383,7 @@ export class VEBuilderCard extends HTMLElement {
   }
   expenses(block){
     const prices=`<div class="expense-prices">${(block.prices??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong><span>${escape(this.label(f.name)||this.t('Precio'))}</span>${f.show_date===false?'':`<em>${this.t('Lectura')}: ${escape(this.date(f.entity))}</em>`}</button>`).join('')}</div>`;
-    return this.chargingSources(block.charging_sources)+prices+(block.groups??[]).map(g=>`<div class="expense-group ${['solar','diesel'].includes(g.style)?g.style:'cost'}" style="margin:10px 16px"><div class="expense-label"><ha-icon icon="${escape(g.icon||'mdi:cash')}"></ha-icon>${escape(this.label(g.name)||'Grupo')}</div><div class="expense-values" style="grid-template-columns:repeat(${Math.max(1,Math.min(4,g.fields?.length??0))},minmax(0,1fr))">${(g.fields??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><span>${escape(this.label(f.name)||this.t('Importe'))}</span><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong></button>`).join('')}</div></div>`).join('')+this.recentCharges(block);
+    return this.chargingSources(block.charging_sources)+prices+(block.groups??[]).map(g=>`<div class="expense-group ${['solar','diesel'].includes(g.style)?g.style:'cost'}"><div class="expense-label"><ha-icon icon="${escape(g.icon||'mdi:cash')}"></ha-icon>${escape(this.label(g.name)||'Grupo')}</div><div class="expense-values" style="grid-template-columns:repeat(${Math.max(1,Math.min(4,g.fields?.length??0))},minmax(0,1fr))">${(g.fields??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><span>${escape(this.label(f.name)||this.t('Importe'))}</span><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong></button>`).join('')}</div></div>`).join('')+this.recentCharges(block);
   }
   controls(block,modes=block.type==='modes'){
     return `<div class="${modes?'mode-grid compact-modes':'action-grid compact-actions'}">${(block.fields??[]).map(f=>{
@@ -544,17 +544,18 @@ export class VEBuilderCard extends HTMLElement {
     }).join('');
     const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
     return `<style>
-      .ve-recent-charges{margin:12px 16px;padding:12px;border:1px solid var(--divider-color);border-radius:10px}
+      .ve-recent-charges{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
       .ve-recent-amount{text-align:end}
-      .ve-charge-controls{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;margin:8px 0}
+      .ve-charge-controls{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:end;margin:4px 0}
       .ve-charge-controls label{font-size:.85em;color:var(--secondary-text-color);display:flex;flex-wrap:wrap;align-items:center;gap:4px}
       .ve-charge-controls input,.ve-charge-controls select,.ve-charge-controls button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:6px;padding:4px}
       .ve-recent-charges .ve-charge-cost{color:var(--error-color,#db4437)}
       .ve-recent-charges .ve-charge-savings{color:var(--success-color,#43a047)}
       .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
-      .ve-recent-charges li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--divider-color)}
+      .ve-recent-charges h3{font-size:1em}
+      .ve-recent-charges li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--divider-color)}
       .ve-recent-charges li:last-child{border-bottom:0;padding-bottom:0}
-      .ve-recent-charges small{display:block;color:var(--secondary-text-color);margin-top:4px}
+      .ve-recent-charges small{display:block;color:var(--secondary-text-color);margin-top:1px;line-height:1.25}
     </style><section class="ve-recent-charges"><h3>${escape(this.t('Cargas recientes'))}</h3>
       <div class="ve-charge-controls">
         <label>${escape(this.t('Sesiones a mostrar'))} <select data-charge-limit="${id}">${[5,10,20].map(value=>`<option value="${value}" ${value===limit?'selected':''}>${value}</option>`).join('')}</select></label>
