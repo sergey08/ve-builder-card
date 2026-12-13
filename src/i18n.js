@@ -2213,6 +2213,10 @@ Object.assign(EN,{
   "Aplicar": "Apply",
   "Personalizado": "Custom",
   "Estadísticas": "Statistics",
+  "Sesiones a mostrar": "Sessions to show",
+  "Periodo de carga": "Charging period",
+  "Recientes": "Recent",
+  "No hay sesiones en este periodo.": "No sessions in this period.",
   "Cargas recientes": "Recent charges",
   "Manguera de carga": "Charging cable",
   "No hay sesiones en los últimos 7 días.": "No sessions in the last 7 days.",
@@ -2587,5 +2591,9 @@ for(const [key,labels] of Object.entries({
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
 
 for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Ladevorgänge","Recharges récentes","Ricariche recenti","Carregamentos recentes","Recente laadsessies"],"Manguera de carga":["Ladekabel","Câble de recharge","Cavo di ricarica","Cabo de carregamento","Laadkabel"],"No hay sesiones en los últimos 7 días.":["Keine Ladevorgänge in den letzten 7 Tagen.","Aucune recharge ces 7 derniers jours.","Nessuna ricarica negli ultimi 7 giorni.","Sem sessões nos últimos 7 dias.","Geen sessies in de afgelopen 7 dagen."]})){
+  ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
+}
+
+for(const [key,translations] of Object.entries({"Sesiones a mostrar":["Anzahl der Ladevorgänge","Sessions à afficher","Sessioni da mostrare","Sessões a mostrar","Sessies tonen"],"Periodo de carga":["Ladezeitraum","Période de recharge","Periodo di ricarica","Período de carregamento","Laadperiode"],"Recientes":["Letzte","Récentes","Recenti","Recentes","Recent"],"No hay sesiones en este periodo.":["Keine Ladevorgänge in diesem Zeitraum.","Aucune session sur cette période.","Nessuna sessione in questo periodo.","Sem sessões neste período.","Geen sessies in deze periode."]})){
   ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
 }

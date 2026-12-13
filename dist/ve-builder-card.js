@@ -2215,6 +2215,10 @@ Object.assign(EN,{
   "Aplicar": "Apply",
   "Personalizado": "Custom",
   "Estadísticas": "Statistics",
+  "Sesiones a mostrar": "Sessions to show",
+  "Periodo de carga": "Charging period",
+  "Recientes": "Recent",
+  "No hay sesiones en este periodo.": "No sessions in this period.",
   "Cargas recientes": "Recent charges",
   "Manguera de carga": "Charging cable",
   "No hay sesiones en los últimos 7 días.": "No sessions in the last 7 days.",
@@ -2592,7 +2596,11 @@ for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Lade
   ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
 }
 
-const VERSION = '1.11.0-beta.6';
+for(const [key,translations] of Object.entries({"Sesiones a mostrar":["Anzahl der Ladevorgänge","Sessions à afficher","Sessioni da mostrare","Sessões a mostrar","Sessies tonen"],"Periodo de carga":["Ladezeitraum","Période de recharge","Periodo di ricarica","Período de carregamento","Laadperiode"],"Recientes":["Letzte","Récentes","Recenti","Recentes","Recent"],"No hay sesiones en este periodo.":["Keine Ladevorgänge in diesem Zeitraum.","Aucune session sur cette période.","Nessuna sessione in questo periodo.","Sem sessões neste período.","Geen sessies in deze periode."]})){
+  ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
+}
+
+const VERSION = '1.11.0-beta.7';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -4225,15 +4233,20 @@ class VEBuilderCard extends HTMLElement {
       if(!connector){this._recentCharges.delete(block.id);continue;}
       const counters={energy,cost,savings};
       const ids=[...new Set([connector,...Object.values(counters)].filter(Boolean))];
-      const key=JSON.stringify([connector,counters]),old=this._recentCharges.get(block.id);
+      const range=this._recentChargeRanges?.get(block.id);
+      const timeZone=this._hass.config?.time_zone;
+      const key=JSON.stringify([connector,counters,range,timeZone]),old=this._recentCharges.get(block.id);
       if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
       const entry={key,loading:true};
       this._recentCharges.set(block.id,entry);
       this._dirty=true;
-      const end=Date.now();
+      const now=Date.now(),dayMs=86400000;
+      const startTime=range?Date.parse(range.from+'T00:00:00Z')-dayMs:now-10*dayMs;
+      const endTime=range?Math.min(now,Date.parse(range.to+'T00:00:00Z')+8*dayMs):now;
+      const localDay=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
       this._hass.callWS({
         type:'history/history_during_period',
-        start_time:new Date(end-7*86400000).toISOString(),end_time:new Date(end).toISOString(),
+        start_time:new Date(startTime).toISOString(),end_time:new Date(endTime).toISOString(),
         entity_ids:ids,minimal_response:true,no_attributes:true,
         significant_changes_only:false,
       }).then(history=>{
@@ -4269,7 +4282,11 @@ class VEBuilderCard extends HTMLElement {
           }
           if(state==='on'||state==='off')previous=state;
         }
-        Object.assign(entry,{sessions:sessions.slice(-4).reverse()});
+        entry.sessions=sessions.filter(({start})=>{
+          if(!range)return true;
+          const day=localDay.format(start);
+          return day>=range.from&&day<=range.to;
+        }).reverse();
       }).catch(()=>{entry.error=true;}).finally(()=>{
         if(this._recentCharges.get(block.id)!==entry)return;
         Object.assign(entry,{loading:false,checked:Date.now()});
@@ -4284,20 +4301,34 @@ class VEBuilderCard extends HTMLElement {
     const timeZone=this._hass.config?.time_zone;
     const date=new Intl.DateTimeFormat(this.lang,{timeZone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
     const unit=this.state[block.statistics.charged_entity]?.attributes?.unit_of_measurement??'';
-    const rows=entry?.sessions?.map(session=>{
+    const id=escape(block.id);
+    const limit=this._recentChargeLimits?.get(block.id)??5;
+    const range=this._recentChargeRanges?.get(block.id);
+    const draft=this._recentChargeDrafts?.get(block.id)??range;
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const rows=entry?.sessions?.slice(0,limit).map(session=>{
       const minutes=Math.round((session.end-session.start)/60000);
       const duration=[minutes>=60?Math.floor(minutes/60)+' h':'',minutes%60+' min'].filter(Boolean).join(' ');
       const energy=Number.isFinite(session.energy)?[format(session.energy,2,this.lang),unit].filter(Boolean).join(' '):'';
-      const showAmount=(value,id,label)=>{
+      const showAmount=(value,id,label,className)=>{
         const unit=this.state[id]?.attributes?.unit_of_measurement??'';
-        return `<small>${escape(this.t(label)+' · '+[format(value,2,this.lang),unit].filter(Boolean).join(' '))}</small>`;
+        return `<small class="${className}">${escape(this.t(label)+' · '+[format(value,2,this.lang),unit].filter(Boolean).join(' '))}</small>`;
       };
-      const savings=session.savings>0?showAmount(session.savings,block.statistics.solar_savings_entity,'Ahorro solar'):'';
-      const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.statistics.cost_entity,'Coste de carga'):'';
+      const savings=session.savings>0?showAmount(session.savings,block.statistics.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
+      const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.statistics.cost_entity,'Coste de carga','ve-charge-cost'):'';
       return `<li><div><b>${escape(date.format(session.start))}</b><small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
     }).join('');
-    const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en los últimos 7 días.';
+    const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
     return `<section class="ve-recent-charges"><h3>${escape(this.t('Cargas recientes'))}</h3>
+      <div class="ve-charge-controls">
+        <label>${escape(this.t('Sesiones a mostrar'))} <select data-charge-limit="${id}">${[5,10,20].map(value=>`<option value="${value}" ${value===limit?'selected':''}>${value}</option>`).join('')}</select></label>
+        <label>${escape(this.t('Periodo de carga'))} <select data-charge-period="${id}"><option value="recent">${escape(this.t('Recientes'))}</option><option value="custom" ${this._recentChargeCustom?.has(block.id)?'selected':''}>${escape(this.t('Personalizado'))}</option></select></label>
+      </div>
+      ${this._recentChargeCustom?.has(block.id)?`<form class="ve-charge-controls" data-charge-range="${id}">
+        <label>${escape(this.t('Desde'))}<input required type="date" name="from" max="${today}" value="${escape(draft?.from??today)}"></label>
+        <label>${escape(this.t('Hasta'))}<input required type="date" name="to" max="${today}" value="${escape(draft?.to??today)}"></label>
+        <button type="submit">${escape(this.t('Aplicar'))}</button>
+      </form>`:''}
       ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(this.t(message))}</small>`}</section>`;
   }
   vehicleStatistics(block){
@@ -4359,6 +4390,11 @@ class VEBuilderCard extends HTMLElement {
       .ve-stat-bar[aria-pressed=true]{outline:1px solid var(--primary-text-color);outline-offset:-1px}
       .ve-recent-charges{margin-top:12px;padding:12px;border:1px solid var(--divider-color);border-radius:10px}
       .ve-recent-amount{text-align:end}
+      .ve-charge-controls{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;margin:8px 0}
+      .ve-charge-controls label{font-size:.85em;color:var(--secondary-text-color);display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+      .ve-charge-controls input,.ve-charge-controls select,.ve-charge-controls button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:6px;padding:4px}
+      .ve-recent-charges .ve-charge-cost{color:var(--error-color,#db4437)}
+      .ve-recent-charges .ve-charge-savings{color:var(--success-color,#43a047)}
       .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
       .ve-recent-charges li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--divider-color)}
       .ve-recent-charges li:last-child{border-bottom:0;padding-bottom:0}
@@ -4432,6 +4468,40 @@ class VEBuilderCard extends HTMLElement {
       catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
       finally{this._cabinActionPending=false;}
     }));
+    this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
+      this._recentChargeLimits??=new Map();
+      this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));
+      this._dirty=true;
+      this.render();
+    }));
+    this.shadowRoot.querySelectorAll('[data-charge-period]').forEach(select=>select.addEventListener('change',()=>{
+      const id=select.dataset.chargePeriod;
+      this._recentChargeCustom??=new Set();
+      if(select.value==='custom')this._recentChargeCustom.add(id);
+      else {
+        this._recentChargeCustom.delete(id);
+        this._recentChargeRanges?.delete(id);
+      }
+      this._dirty=true;
+      this.render();
+    }));
+    this.shadowRoot.querySelectorAll('[data-charge-range]').forEach(form=>{
+      const id=form.dataset.chargeRange,from=form.elements.namedItem('from'),to=form.elements.namedItem('to');
+      to.min=from.value;
+      form.addEventListener('input',()=>{
+        this._recentChargeDrafts??=new Map();
+        this._recentChargeDrafts.set(id,{from:from.value,to:to.value});
+        to.min=from.value;
+      });
+      form.addEventListener('submit',event=>{
+        event.preventDefault();
+        if(!form.reportValidity()||to.value<from.value)return;
+        this._recentChargeRanges??=new Map();
+        this._recentChargeRanges.set(id,{from:from.value,to:to.value});
+        this._dirty=true;
+        this.render();
+      });
+    });
     this.shadowRoot.querySelectorAll('[data-statistics-period]').forEach(select=>select.addEventListener('change',()=>{
       this._statisticsPeriods??=new Map();
       this._statisticsPeriods.set(select.dataset.statisticsPeriod,select.value==='custom'?'custom':Number(select.value));
