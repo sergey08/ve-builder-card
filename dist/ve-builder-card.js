@@ -2609,7 +2609,7 @@ for(const [key,translations] of Object.entries({"Incluir hoy":["Heute einbeziehe
   ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
 }
 
-const VERSION = '1.11.0-beta.12';
+const VERSION = '1.11.0';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
