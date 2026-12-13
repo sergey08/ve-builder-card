@@ -402,11 +402,11 @@ export class VEBuilderEditor extends HTMLElement {
       this.form(gear,block,[entity('gear_entity'),text('gear_name')],patch=>{Object.assign(block,patch);this.emit();});
 
     }else if(block.type==='statistics'){
-      const form=this.form(panel,block.statistics??{},Object.keys(VEHICLE_STATISTICS).map(key=>entity(key,'sensor')),patch=>{
+      const form=this.form(panel,block.statistics??{},[...Object.keys(VEHICLE_STATISTICS).map(key=>entity(key,'sensor')),entity('connector_entity','binary_sensor')],patch=>{
         block.statistics={...block.statistics,...patch};
         this.emit();
       });
-      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]);
+      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]??'Manguera de carga');
     }else if(block.type==='expenses'){
       const sources=this.panel(panel,block.id+'-charging-sources','Fuentes de carga');
       const sourceLabels={total_entity:'Total (W o kWh)',vehicle_battery_entity:'Batería del vehículo',...Object.fromEntries(Object.entries(CHARGING_SOURCES).map(([key,[label]])=>[key,label]))};

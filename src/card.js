@@ -421,6 +421,7 @@ export class VEBuilderCard extends HTMLElement {
   syncVehicleStatistics(){
     const blocks=this.config.blocks.filter(block=>block.type==='statistics');
     if(!blocks.length||typeof this._hass.callWS!=='function')return;
+    this.syncRecentCharges(blocks);
     this._vehicleStatistics??=new Map();
     const cache=this._vehicleStatistics;
     for(const block of blocks){
@@ -447,6 +448,71 @@ export class VEBuilderCard extends HTMLElement {
         (result[id]??[]).filter(row=>Number.isFinite(row.change)).map(row=>[date.format(new Date(row.start)),row.change])
       )])))).catch(()=>finish({},true));
     }
+  }
+  syncRecentCharges(blocks){
+    this._recentCharges??=new Map();
+    for(const block of blocks){
+      const {connector_entity:connector,charged_entity:energy}=block.statistics??{};
+      if(!connector){this._recentCharges.delete(block.id);continue;}
+      const key=JSON.stringify([connector,energy]),old=this._recentCharges.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const entry={key,loading:true};
+      this._recentCharges.set(block.id,entry);
+      this._dirty=true;
+      const end=Date.now();
+      this._hass.callWS({
+        type:'history/history_during_period',
+        start_time:new Date(end-7*86400000).toISOString(),end_time:new Date(end).toISOString(),
+        entity_ids:[...new Set([connector,energy].filter(Boolean))],minimal_response:true,no_attributes:true,
+        significant_changes_only:false,
+      }).then(history=>{
+        const readings=id=>(history[id]??[]).map(row=>{
+          const timestamp=row.lu??row.last_updated;
+          return {state:row.s??row.state,time:typeof timestamp==='number'?timestamp*1000:Date.parse(timestamp)};
+        }).filter(row=>Number.isFinite(row.time)).sort((a,b)=>a.time-b.time);
+        const energyRows=energy?readings(energy).filter(row=>row.state?.trim()&&Number.isFinite(Number(row.state))):[];
+        const sessions=[];
+        let start=null,previous,energyIndex=0,lastEnergy;
+        const energyAt=time=>{
+          while(energyIndex<energyRows.length&&energyRows[energyIndex].time<=time){
+            lastEnergy=Number(energyRows[energyIndex++].state);
+          }
+          return lastEnergy;
+        };
+        let initial;
+        for(const {state,time} of readings(connector)){
+          if(state==='on'&&previous==='off'){start=time;initial=energyAt(time);}
+          if(state==='off'&&start!==null){
+            const final=energyAt(time);
+            sessions.push({start,end:time,energy:final>=initial?final-initial:undefined});
+            start=null;
+          }
+          if(state==='on'||state==='off')previous=state;
+        }
+        Object.assign(entry,{sessions:sessions.slice(-4).reverse()});
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._recentCharges.get(block.id)!==entry)return;
+        Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
+  recentCharges(block){
+    if(!block.statistics?.connector_entity)return '';
+    const entry=this._recentCharges?.get(block.id);
+    const timeZone=this._hass.config?.time_zone;
+    const date=new Intl.DateTimeFormat(this.lang,{timeZone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    const unit=this.state[block.statistics.charged_entity]?.attributes?.unit_of_measurement??'';
+    const rows=entry?.sessions?.map(session=>{
+      const minutes=Math.round((session.end-session.start)/60000);
+      const duration=[minutes>=60?Math.floor(minutes/60)+' h':'',minutes%60+' min'].filter(Boolean).join(' ');
+      const energy=Number.isFinite(session.energy)?[format(session.energy,2,this.lang),unit].filter(Boolean).join(' '):'';
+      return `<li><div><b>${escape(date.format(session.start))}</b><small>${escape(duration)}</small></div><b>${escape(energy)}</b></li>`;
+    }).join('');
+    const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en los últimos 7 días.';
+    return `<section class="ve-recent-charges"><h3>${escape(this.t('Cargas recientes'))}</h3>
+      ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(this.t(message))}</small>`}</section>`;
   }
   vehicleStatistics(block){
     const settings=block.statistics??{};
@@ -475,6 +541,8 @@ export class VEBuilderCard extends HTMLElement {
     const minimum=Math.min(0,...item.valid),maximum=Math.max(0,...item.valid),scale=maximum-minimum||1;
     const dayText=index=>date(entry.dates[index])+' · '+item.display(item.readings[index]);
     const blockKey=escape(block.id);
+    const latest=item.readings.findLastIndex(value=>Number.isFinite(value)&&value!==0);
+    const latestAvailable=latest<0?item.readings.findLastIndex(Number.isFinite):latest;
     const summary=items.map(metric=>`<button type="button" class="ve-stat-total" data-statistics-metric="${blockKey}" value="${escape(metric.key)}" aria-pressed="${metric.key===selected}"><span>${escape(this.t(metric.label))}</span><b>${escape(metric.display(metric.total))}</b></button>`).join('');
     const bars=entry.dates.map((day,index)=>{
       const value=item.readings[index],valid=Number.isFinite(value);
@@ -493,13 +561,19 @@ export class VEBuilderCard extends HTMLElement {
       .ve-stat-chart{display:grid;height:66px;gap:1px;margin:4px 0}
       .ve-stat-bar{border:0;background:transparent;position:relative;padding:0;min-width:0;cursor:pointer}
       .ve-stat-bar[aria-pressed=true]{outline:1px solid var(--primary-text-color);outline-offset:-1px}
+      .ve-recent-charges{margin-top:12px;padding:12px;border:1px solid var(--divider-color);border-radius:10px}
+      .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
+      .ve-recent-charges li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--divider-color)}
+      .ve-recent-charges li:last-child{border-bottom:0;padding-bottom:0}
+      .ve-recent-charges small{display:block;color:var(--secondary-text-color);margin-top:4px}
       .ve-stat-bar span{position:absolute;inset-inline:1px;border-radius:2px;pointer-events:none}
     </style>
     <div class="ve-stats">
       <small class="ve-stat-range">${escape(date(entry.dates[0])+' – '+date(entry.dates.at(-1)))}</small>
       <div class="ve-stat-grid">${summary}</div>
-      <div data-statistics-scroll="${blockKey}" style="overflow-x:auto"><div class="ve-stat-chart" role="group" aria-label="${escape(this.t(item.label))}" style="grid-template-columns:repeat(${entry.dates.length},minmax(0,1fr));min-width:${entry.dates.length>30?entry.dates.length*14:0}px">${bars}</div></div>
-      <small class="ve-stat-range" role="status">${Number.isInteger(selection?.day)&&entry.dates[selection.day]?escape(dayText(selection.day)):'&nbsp;'}</small>
+      ${item.valid.length?`<div data-statistics-scroll="${blockKey}" data-latest="${latestAvailable}" style="overflow-x:auto"><div class="ve-stat-chart" role="group" aria-label="${escape(this.t(item.label))}" style="grid-template-columns:repeat(${entry.dates.length},minmax(0,1fr));min-width:${entry.dates.length>30?entry.dates.length*14:0}px">${bars}</div></div>
+      <small class="ve-stat-range" role="status">${Number.isInteger(selection?.day)&&entry.dates[selection.day]?escape(dayText(selection.day)):'&nbsp;'}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
+      ${this.recentCharges(block)}
     </div>`;
   }
   render(){
@@ -592,7 +666,9 @@ export class VEBuilderCard extends HTMLElement {
     });
     this.shadowRoot.querySelectorAll('[data-statistics-scroll]').forEach(container=>{
       const id=container.dataset.statisticsScroll;
-      container.scrollLeft=this._statisticsScroll?.get(id)??0;
+      const latest=container.firstElementChild.children[Number(container.dataset.latest)];
+      const defaultScroll=latest?Math.max(0,latest.getBoundingClientRect().right-container.getBoundingClientRect().right):0;
+      container.scrollLeft=this._statisticsScroll?.get(id)??defaultScroll;
       container.addEventListener('scroll',()=>{
         this._statisticsScroll??=new Map();
         this._statisticsScroll.set(id,container.scrollLeft);
@@ -604,6 +680,7 @@ export class VEBuilderCard extends HTMLElement {
         const blockId=button.getAttribute(attribute),value=button.value;
         this._statisticsSelection??=new Map();
         const selection=this._statisticsSelection.get(blockId)??{};
+        if(kind==='metric')this._statisticsScroll?.delete(blockId);
         this._statisticsSelection.set(blockId,kind==='metric'?{metric:value}:{...selection,day:Number(value)});
         this._dirty=true;
         this.render();

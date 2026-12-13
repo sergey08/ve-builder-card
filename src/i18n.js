@@ -2213,6 +2213,9 @@ Object.assign(EN,{
   "Aplicar": "Apply",
   "Personalizado": "Custom",
   "Estadísticas": "Statistics",
+  "Cargas recientes": "Recent charges",
+  "Manguera de carga": "Charging cable",
+  "No hay sesiones en los últimos 7 días.": "No sessions in the last 7 days.",
   "Histórico de distancia, carga y coste.": "Distance, charging and cost history.",
   "Distancia recorrida": "Distance travelled",
   "Energía cargada": "Energy charged",
@@ -2582,3 +2585,7 @@ for(const [key,labels] of Object.entries({
   'Aplicar':['Anwenden','Appliquer','Applica','Aplicar','Toepassen'],
   'Personalizado':['Benutzerdefiniert','Personnalisé','Personalizzato','Personalizado','Aangepast']
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
+
+for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Ladevorgänge","Recharges récentes","Ricariche recenti","Carregamentos recentes","Recente laadsessies"],"Manguera de carga":["Ladekabel","Câble de recharge","Cavo di ricarica","Cabo de carregamento","Laadkabel"],"No hay sesiones en los últimos 7 días.":["Keine Ladevorgänge in den letzten 7 Tagen.","Aucune recharge ces 7 derniers jours.","Nessuna ricarica negli ultimi 7 giorni.","Sem sessões nos últimos 7 dias.","Geen sessies in de afgelopen 7 dagen."]})){
+  ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
+}
