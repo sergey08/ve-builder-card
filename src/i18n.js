@@ -2213,6 +2213,8 @@ Object.assign(EN,{
   "Aplicar": "Apply",
   "Personalizado": "Custom",
   "Estadísticas": "Statistics",
+  "Incluir hoy": "Include today",
+  "Hoy (parcial)": "Today (partial)",
   "{count} de {total} días con datos": "{count} of {total} days with data",
   "Sesiones a mostrar": "Sessions to show",
   "Periodo de carga": "Charging period",
@@ -2600,3 +2602,7 @@ for(const [key,translations] of Object.entries({"Sesiones a mostrar":["Anzahl de
 }
 
 ['{count} von {total} Tagen mit Daten','{count} jours sur {total} avec des données','{count} giorni su {total} con dati','{count} de {total} dias com dados','{count} van {total} dagen met gegevens'].forEach((label,index)=>{EXTRA[['de','fr','it','pt','nl'][index]]["{count} de {total} días con datos"]=label;});
+
+for(const [key,translations] of Object.entries({"Incluir hoy":["Heute einbeziehen","Inclure aujourd’hui","Includi oggi","Incluir hoje","Vandaag meenemen"],"Hoy (parcial)":["Heute (vorläufig)","Aujourd’hui (partiel)","Oggi (parziale)","Hoje (parcial)","Vandaag (gedeeltelijk)"]})){
+  ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
+}

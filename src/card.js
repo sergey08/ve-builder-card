@@ -423,10 +423,13 @@ export class VEBuilderCard extends HTMLElement {
     const period=this._statisticsPeriods?.get(blockId)??7;
     const custom=period==='custom'?this._statisticsRanges?.get(blockId):undefined;
     const iso=value=>new Date(value).toISOString().slice(0,10);
-    const from=custom?.from??iso(today-(period==='custom'?30:period)*dayMs);
-    const to=custom?.to??iso(today-dayMs);
+    const defaultFrom=iso(today-(period==='custom'?30:period)*dayMs);
+    const includeToday=this._statisticsIncludeToday?.has(blockId)??false;
+    const todayDate=iso(today),latest=includeToday?todayDate:iso(today-dayMs);
+    const to=custom?.to&&custom.to<latest?custom.to:latest;
+    const from=custom?.from? (custom.from>to?to:custom.from):defaultFrom;
     const start=Date.parse(from+'T00:00:00Z'),end=Date.parse(to+'T00:00:00Z');
-    return {date,timeZone,period,from,to,start,end,dayMs,lastComplete:iso(today-dayMs)};
+    return {date,timeZone,period,from,to,start,end,dayMs,latest,includeToday,partialDay:to===todayDate?todayDate:undefined};
   }
   syncVehicleStatistics(){
     const blocks=this.config.blocks.filter(block=>block.type==='statistics');
@@ -588,12 +591,13 @@ export class VEBuilderCard extends HTMLElement {
     const metrics=Object.entries(VEHICLE_STATISTICS).filter(([key])=>settings[key]);
     if(!metrics.length)return `<p class="empty">${escape(this.t('Configura los sensores de estadísticas.'))}</p>`;
     const entry=this._vehicleStatistics?.get(block.id);
-    const {period,from,to,lastComplete}=this.statisticsRange(block.id);
+    const {period,from,to,latest,includeToday,partialDay}=this.statisticsRange(block.id);
     const draft=this._statisticsDrafts?.get(block.id)??{from,to};
     const control=`<label style="display:block;padding:0 12px 8px">${escape(this.t('Días completos'))} <select data-statistics-period="${escape(block.id)}">${[7,30,90,'custom'].map(value=>`<option value="${value}" ${period===value?'selected':''}>${value==='custom'?escape(this.t('Personalizado')):value}</option>`).join('')}</select></label>
+      <label style="display:block;padding:0 12px 8px"><input type="checkbox" data-statistics-today="${escape(block.id)}" ${includeToday?'checked':''}> ${escape(this.t('Incluir hoy'))}</label>
       ${period==='custom'?`<form data-statistics-range="${escape(block.id)}" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;padding:0 12px 8px">
-        <label>${escape(this.t('Desde'))}<input style="display:block" required name="from" type="date" max="${lastComplete}" value="${escape(draft.from)}"></label>
-        <label>${escape(this.t('Hasta'))}<input style="display:block" required name="to" type="date" max="${lastComplete}" value="${escape(draft.to)}"></label>
+        <label>${escape(this.t('Desde'))}<input style="display:block" required name="from" type="date" max="${latest}" value="${escape(draft.from)}"></label>
+        <label>${escape(this.t('Hasta'))}<input style="display:block" required name="to" type="date" max="${latest}" value="${escape(draft.to)}"></label>
         <button type="submit">${escape(this.t('Aplicar'))}</button></form>`:''}`;
     if(!entry||entry.loading||entry.error)return control+`<p class="empty" role="status">${escape(this.t(entry?.loading?'Cargando estadísticas…':'Estadísticas no disponibles.'))}</p>`;
     const selection=this._statisticsSelection?.get(block.id);
@@ -607,30 +611,32 @@ export class VEBuilderCard extends HTMLElement {
       return {key,label,readings,valid,display,total:valid.length?valid.reduce((sum,value)=>sum+value,0):null};
     });
     const item=items.find(metric=>metric.key===selected);
-    const groupSize=Math.ceil(entry.dates.length/30);
+    const completeDays=entry.dates.length-(partialDay?1:0);
+    const groupSize=Math.max(1,Math.ceil(completeDays/(partialDay?29:30)));
     const axisDate=new Intl.DateTimeFormat(this.lang,{timeZone:'UTC',day:'numeric',month:'short'});
     const axis=[entry.dates[0],entry.dates[Math.floor((entry.dates.length-1)/2)],entry.dates.at(-1)];
     const coverage=(count,total)=>this.t('{count} de {total} días con datos').replace('{count}',count).replace('{total}',total);
     const groups=[];
-    for(let index=0;index<entry.dates.length;index+=groupSize){
-      const end=Math.min(index+groupSize,entry.dates.length);
+    for(let index=0;index<entry.dates.length;){
+      const end=index===completeDays?index+1:Math.min(index+groupSize,completeDays);
       const values=item.readings.slice(index,end).filter(Number.isFinite);
       groups.push({first:entry.dates[index],last:entry.dates[end-1],count:values.length,days:end-index,value:values.length?values.reduce((sum,value)=>sum+value,0):null});
+      index=end;
     }
     const values=groups.map(group=>group.value).filter(Number.isFinite);
     const minimum=Math.min(0,...values),maximum=Math.max(0,...values),scale=maximum-minimum||1;
     const dayText=index=>{
       const {first,last,value,count,days}=groups[index];
       const label=first===last?date(first):date(first)+' – '+date(last);
-      return [label,item.display(value),days>1&&count<days?coverage(count,days):''].filter(Boolean).join(' · ');
+      return [label,first===partialDay?this.t('Hoy (parcial)'):'',item.display(value),days>1&&count<days?coverage(count,days):''].filter(Boolean).join(' · ');
     };
     const blockKey=escape(block.id);
     const summary=items.map(metric=>`<button type="button" class="ve-stat-total" data-statistics-metric="${blockKey}" value="${escape(metric.key)}" aria-pressed="${metric.key===selected}"><span>${escape(this.t(metric.label))}</span><b>${escape(metric.display(metric.total))}</b></button>`).join('');
-    const bars=groups.map(({value},index)=>{
+    const bars=groups.map(({first,value},index)=>{
       const valid=Number.isFinite(value);
       const bottom=(Math.min(0,valid?value:0)-minimum)/scale*100;
       const height=valid?Math.max(2,Math.abs(value)/scale*100):2;
-      return `<button type="button" class="ve-stat-bar${!valid?' ve-stat-gap':value===0?' ve-stat-zero':''}" data-statistics-day="${blockKey}" value="${index}" aria-pressed="${selection?.day===index}" aria-label="${escape(dayText(index))}" title="${escape(dayText(index))}"><span style="bottom:${bottom}%;height:${height}%"></span></button>`;
+      return `<button type="button" class="ve-stat-bar${!valid?' ve-stat-gap':value===0?' ve-stat-zero':''}${first===partialDay?' ve-stat-partial':''}" data-statistics-day="${blockKey}" value="${index}" aria-pressed="${selection?.day===index}" aria-label="${escape(dayText(index))}" title="${escape(dayText(index))}"><span style="bottom:${bottom}%;height:${height}%"></span></button>`;
     }).join('');
     return control+`<style>
       .ve-stats{padding:0 12px 12px}
@@ -646,6 +652,7 @@ export class VEBuilderCard extends HTMLElement {
       .ve-stat-meta,.ve-stat-axis{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px}
       .ve-stat-meta{flex-wrap:wrap}
       .ve-stat-bar span{position:absolute;inset-inline:1px;border-radius:2px;pointer-events:none;background:var(--primary-color)}
+      .ve-stat-partial{border-inline:1px dashed var(--secondary-text-color)}
       .ve-stat-zero span{min-height:2px}
       .ve-stat-gap span{height:0!important;border-top:1px dashed var(--secondary-text-color);border-radius:0;background:none;opacity:.65}
     </style>
@@ -654,7 +661,7 @@ export class VEBuilderCard extends HTMLElement {
       <div class="ve-stat-grid">${summary}</div>
       ${item.valid.length?`<div class="ve-stat-chart" role="group" aria-label="${escape(this.t(item.label))}" style="grid-template-columns:repeat(${groups.length},minmax(0,1fr))">${bars}</div>
       <div class="ve-stat-axis ve-stat-range" aria-hidden="true">${axis.map((day,index)=>`<span>${axis.indexOf(day)===index?escape(axisDate.format(new Date(day+'T00:00:00Z'))):''}</span>`).join('')}</div>
-      <small class="ve-stat-range" role="status">${groups[selection?.day]?escape(dayText(selection.day)):''}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
+      <small class="ve-stat-range" role="status">${groups[selection?.day]?escape(dayText(selection.day)):partialDay?escape(this.t('Hoy (parcial)')):''}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
     </div>`;
   }
   render(){
@@ -756,6 +763,17 @@ export class VEBuilderCard extends HTMLElement {
         this.render();
       });
     });
+    this.shadowRoot.querySelectorAll('[data-statistics-today]').forEach(input=>input.addEventListener('change',()=>{
+      const id=input.dataset.statisticsToday;
+      this._statisticsIncludeToday??=new Set();
+      if(input.checked)this._statisticsIncludeToday.add(id);
+      else this._statisticsIncludeToday.delete(id);
+      this._statisticsDrafts?.delete(id);
+      const selection=this._statisticsSelection?.get(id);
+      if(selection)delete selection.day;
+      this._dirty=true;
+      this.render();
+    }));
     this.shadowRoot.querySelectorAll('[data-statistics-period]').forEach(select=>select.addEventListener('change',()=>{
       this._statisticsPeriods??=new Map();
       this._statisticsPeriods.set(select.dataset.statisticsPeriod,select.value==='custom'?'custom':Number(select.value));
