@@ -2592,7 +2592,7 @@ for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Lade
   ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
 }
 
-const VERSION = '1.11.0-beta.4';
+const VERSION = '1.11.0-beta.5';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -4242,18 +4242,22 @@ class VEBuilderCard extends HTMLElement {
         const energyRows=energy?readings(energy).filter(row=>row.state?.trim()&&Number.isFinite(Number(row.state))):[];
         const sessions=[];
         let start=null,previous,energyIndex=0,lastEnergy;
-        const energyAt=time=>{
+        const consumptionUntil=time=>{
+          let consumption=0,hasReading=false;
           while(energyIndex<energyRows.length&&energyRows[energyIndex].time<=time){
-            lastEnergy=Number(energyRows[energyIndex++].state);
+            const value=Number(energyRows[energyIndex++].state);
+            if(lastEnergy!==undefined){
+              hasReading=true;
+              consumption+=value>=lastEnergy?value-lastEnergy:Math.max(0,value);
+            }
+            lastEnergy=value;
           }
-          return lastEnergy;
+          return hasReading?consumption:undefined;
         };
-        let initial;
         for(const {state,time} of readings(connector)){
-          if(state==='on'&&previous==='off'){start=time;initial=energyAt(time);}
+          if(state==='on'&&previous==='off'){start=time;consumptionUntil(time);}
           if(state==='off'&&start!==null){
-            const final=energyAt(time);
-            sessions.push({start,end:time,energy:final>=initial?final-initial:undefined});
+            sessions.push({start,end:time,energy:consumptionUntil(time)});
             start=null;
           }
           if(state==='on'||state==='off')previous=state;
