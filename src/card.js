@@ -383,7 +383,17 @@ export class VEBuilderCard extends HTMLElement {
   }
   expenses(block){
     const prices=`<div class="expense-prices">${(block.prices??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong><span>${escape(this.label(f.name)||this.t('Precio'))}</span>${f.show_date===false?'':`<em>${this.t('Lectura')}: ${escape(this.date(f.entity))}</em>`}</button>`).join('')}</div>`;
-    return this.chargingSources(block.charging_sources)+prices+(block.groups??[]).map(g=>`<div class="expense-group ${['solar','diesel'].includes(g.style)?g.style:'cost'}"><div class="expense-label"><ha-icon icon="${escape(g.icon||'mdi:cash')}"></ha-icon>${escape(this.label(g.name)||'Grupo')}</div><div class="expense-values" style="grid-template-columns:repeat(${Math.max(1,Math.min(4,g.fields?.length??0))},minmax(0,1fr))">${(g.fields??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><span>${escape(this.label(f.name)||this.t('Importe'))}</span><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong></button>`).join('')}</div></div>`).join('')+this.recentCharges(block);
+    const groups=block.groups??[];
+    const periods=groups[0]?.fields?.map(field=>this.label(field.name))??[];
+    const sharedPeriods=groups.length>1&&periods.length>0&&periods.length<=4&&periods.every(Boolean)
+      &&groups.every(group=>group.fields?.length===periods.length&&group.fields.every((field,index)=>this.label(field.name)===periods[index]));
+    const groupStyle=group=>['solar','diesel'].includes(group.style)?group.style:'cost';
+    const groupName=group=>this.label(group.name)||this.t('Grupo');
+    const compact=()=>`<table class="expense-summary"><thead><tr><td></td>${periods.map(period=>`<th scope="col">${escape(period)}</th>`).join('')}</tr></thead><tbody>
+      ${groups.map(group=>`<tr class="${groupStyle(group)}"><th scope="row">${escape(groupName(group))}</th>${group.fields.map(field=>`<td><button class="${this.severity(field)}" data-field="${escape(field.id)}"><strong>${escape(stateText(this.state[field.entity],field,this.lang))}</strong></button></td>`).join('')}</tr>`).join('')}
+    </tbody></table>`;
+    const breakdown=sharedPeriods?compact():groups.map(g=>`<div class="expense-group ${['solar','diesel'].includes(g.style)?g.style:'cost'}"><div class="expense-label"><ha-icon icon="${escape(g.icon||'mdi:cash')}"></ha-icon>${escape(this.label(g.name)||'Grupo')}</div><div class="expense-values" style="grid-template-columns:repeat(${Math.max(1,Math.min(4,g.fields?.length??0))},minmax(0,1fr))">${(g.fields??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><span>${escape(this.label(f.name)||this.t('Importe'))}</span><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong></button>`).join('')}</div></div>`).join('');
+    return this.chargingSources(block.charging_sources)+prices+breakdown+this.recentCharges(block);
   }
   controls(block,modes=block.type==='modes'){
     return `<div class="${modes?'mode-grid compact-modes':'action-grid compact-actions'}">${(block.fields??[]).map(f=>{
@@ -546,6 +556,8 @@ export class VEBuilderCard extends HTMLElement {
     return `<style>
       .ve-recent-charges{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
       .ve-recent-amount{text-align:end}
+      .ve-charge-options{margin:2px 0}
+      .ve-charge-options summary{min-height:28px;line-height:28px;cursor:pointer;font-size:.85em;color:var(--secondary-text-color)}
       .ve-charge-controls{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:end;margin:4px 0}
       .ve-charge-controls label{font-size:.85em;color:var(--secondary-text-color);display:flex;flex-wrap:wrap;align-items:center;gap:4px}
       .ve-charge-controls input,.ve-charge-controls select,.ve-charge-controls button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:6px;padding:4px}
@@ -557,6 +569,8 @@ export class VEBuilderCard extends HTMLElement {
       .ve-recent-charges li:last-child{border-bottom:0;padding-bottom:0}
       .ve-recent-charges small{display:block;color:var(--secondary-text-color);margin-top:1px;line-height:1.25}
     </style><section class="ve-recent-charges"><h3>${escape(this.t('Cargas recientes'))}</h3>
+      <details class="ve-charge-options" data-charge-options="${id}" ${this._chargeOptionsOpen?.has(block.id)?'open':''}>
+      <summary>${escape(this.t('Periodo de carga'))} · ${limit}</summary>
       <div class="ve-charge-controls">
         <label>${escape(this.t('Sesiones a mostrar'))} <select data-charge-limit="${id}">${[5,10,20].map(value=>`<option value="${value}" ${value===limit?'selected':''}>${value}</option>`).join('')}</select></label>
         <label>${escape(this.t('Periodo de carga'))} <select data-charge-period="${id}"><option value="recent">${escape(this.t('Recientes'))}</option><option value="custom" ${this._recentChargeCustom?.has(block.id)?'selected':''}>${escape(this.t('Personalizado'))}</option></select></label>
@@ -566,6 +580,7 @@ export class VEBuilderCard extends HTMLElement {
         <label>${escape(this.t('Hasta'))}<input required type="date" name="to" max="${today}" value="${escape(draft?.to??today)}"></label>
         <button type="submit">${escape(this.t('Aplicar'))}</button>
       </form>`:''}
+      </details>
       ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(this.t(message))}</small>`}</section>`;
   }
   vehicleStatistics(block){
@@ -693,6 +708,11 @@ export class VEBuilderCard extends HTMLElement {
       try{await this._hass.callService('climate','set_temperature',{entity_id:id,temperature});}
       catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
       finally{this._cabinActionPending=false;}
+    }));
+    this.shadowRoot.querySelectorAll('[data-charge-options]').forEach(details=>details.addEventListener('toggle',()=>{
+      this._chargeOptionsOpen??=new Set();
+      if(details.open)this._chargeOptionsOpen.add(details.dataset.chargeOptions);
+      else this._chargeOptionsOpen.delete(details.dataset.chargeOptions);
     }));
     this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
       this._recentChargeLimits??=new Map();
