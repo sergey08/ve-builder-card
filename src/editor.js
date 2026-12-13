@@ -1,6 +1,6 @@
 import {STATUS_TYPES,newVehicleStatus,vehicleStatusValues} from './vehicle-status.js';
 import {language,translate,translateSchema,standardLabel} from './i18n.js';
-import {TYPES,POSITIONS,clone,normalize,newBlock,newField,uid,chargingModeTap,validate,CARD_SECTIONS,cardSectionBlocks,BODY_PARTS,valueSeverity,CHARGING_SOURCES} from './core.js';
+import {TYPES,POSITIONS,clone,normalize,newBlock,newField,uid,chargingModeTap,validate,CARD_SECTIONS,cardSectionBlocks,BODY_PARTS,valueSeverity,CHARGING_SOURCES,VEHICLE_STATISTICS} from './core.js';
 
 import {isBatteryBlock,batterySources} from './battery.js';
 
@@ -344,7 +344,7 @@ export class VEBuilderEditor extends HTMLElement {
       this.vehicleImageUpload(image,block);
       this.form(image,block,[bool('show_image'),text('image'),numeric('image_height',80,600,10)],patch=>{Object.assign(block,patch);this.emit();});
       const charge=this.panel(panel,block.id+'-charge','Estado y animación de carga');
-      this.form(charge,block,[entity('connector_entity','binary_sensor'),entity('charging_entity'),text('charging_value'),entity('power_entity','sensor'),bool('show_status'),bool('show_cable'),bool('animate')],patch=>{Object.assign(block,patch);this.emit();});
+      this.form(charge,block,[entity('connector_entity','binary_sensor'),entity('solar_savings_entity','sensor'),entity('charging_entity'),text('charging_value'),entity('power_entity','sensor'),bool('show_status'),bool('show_cable'),bool('animate')],patch=>{Object.assign(block,patch);this.emit();});
       const hint=document.createElement('p');hint.className='muted';hint.textContent=this.t('La manguera queda fija cuando el conector está conectado y no entra energía. La imagen permanece dentro de Home Assistant; usa una URL o una ruta /local/.');charge.append(hint);
       this.rainEditor(panel,block);
       this.statusEditor(panel,block);
@@ -401,7 +401,20 @@ export class VEBuilderEditor extends HTMLElement {
       const gear=this.panel(panel,block.id+'-gear','Marcha');
       this.form(gear,block,[entity('gear_entity'),text('gear_name')],patch=>{Object.assign(block,patch);this.emit();});
 
+    }else if(block.type==='statistics'){
+      const form=this.form(panel,block.statistics??{},Object.keys(VEHICLE_STATISTICS).map(key=>entity(key,'sensor')),patch=>{
+        block.statistics={...block.statistics,...patch};
+        this.emit();
+      });
+      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]);
     }else if(block.type==='expenses'){
+      const charges=this.panel(panel,block.id+'-recent-charges','Cargas recientes');
+      const chargeLabels={connector_entity:'Manguera de carga',charged_entity:'Energía cargada',cost_entity:'Coste de carga',solar_savings_entity:'Ahorro solar'};
+      const chargeForm=this.form(charges,block.recent_charges??{},Object.keys(chargeLabels).map(key=>entity(key,key==='connector_entity'?'binary_sensor':'sensor')),patch=>{
+        block.recent_charges={...block.recent_charges,...patch};
+        this.emit();
+      });
+      chargeForm.computeLabel=field=>this.t(chargeLabels[field.name]);
       const sources=this.panel(panel,block.id+'-charging-sources','Fuentes de carga');
       const sourceLabels={total_entity:'Total (W o kWh)',vehicle_battery_entity:'Batería del vehículo',...Object.fromEntries(Object.entries(CHARGING_SOURCES).map(([key,[label]])=>[key,label]))};
       const sourceForm=this.form(sources,block.charging_sources??{},Object.keys(sourceLabels).map(key=>entity(key)),patch=>{

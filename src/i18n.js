@@ -2208,6 +2208,29 @@ Object.assign(EN,{
   "Manual": "Manual",
   "Calentar": "Heat",
   "Enfriar": "Cool",
+  "Desde": "From",
+  "Hasta": "To",
+  "Aplicar": "Apply",
+  "Personalizado": "Custom",
+  "Estadísticas": "Statistics",
+  "Incluir hoy": "Include today",
+  "Hoy (parcial)": "Today (partial)",
+  "{count} de {total} días con datos": "{count} of {total} days with data",
+  "Sesiones a mostrar": "Sessions to show",
+  "Periodo de carga": "Charging period",
+  "Recientes": "Recent",
+  "No hay sesiones en este periodo.": "No sessions in this period.",
+  "Cargas recientes": "Recent charges",
+  "Manguera de carga": "Charging cable",
+  "No hay sesiones en los últimos 7 días.": "No sessions in the last 7 days.",
+  "Histórico de distancia, carga y coste.": "Distance, charging and cost history.",
+  "Distancia recorrida": "Distance travelled",
+  "Energía cargada": "Energy charged",
+  "Carga solar": "Solar charging",
+  "Días completos": "Complete days",
+  "Configura los sensores de estadísticas.": "Configure the statistics sensors.",
+  "Cargando estadísticas…": "Loading statistics…",
+  "Estadísticas no disponibles.": "Statistics unavailable.",
   "Apagar todo": "Turn everything off",
   "Desempañar delantero": "Front defrost",
   "Desempañar trasero": "Rear defrost",
@@ -2550,3 +2573,36 @@ for(const [key,labels] of Object.entries({
     "Koelen boven (°C)"
   ]
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
+
+for(const [key,labels] of Object.entries({
+  'Estadísticas':['Statistiken','Statistiques','Statistiche','Estatísticas','Statistieken'],
+  'Histórico de distancia, carga y coste.':['Verlauf von Strecke, Ladung und Kosten.','Historique de la distance, de la recharge et des coûts.','Storico di distanza, ricarica e costi.','Histórico de distância, carregamento e custos.','Geschiedenis van afstand, laden en kosten.'],
+  'Distancia recorrida':['Gefahrene Strecke','Distance parcourue','Distanza percorsa','Distância percorrida','Afgelegde afstand'],
+  'Energía cargada':['Geladene Energie','Énergie chargée','Energia ricaricata','Energia carregada','Geladen energie'],
+  'Carga solar':['Solarladung','Recharge solaire','Ricarica solare','Carregamento solar','Laden met zonne-energie'],
+  'Días completos':['Volle Tage','Jours complets','Giorni completi','Dias completos','Volledige dagen'],
+  'Configura los sensores de estadísticas.':['Statistiksensoren konfigurieren.','Configurez les capteurs de statistiques.','Configura i sensori delle statistiche.','Configure os sensores de estatísticas.','Configureer de statistieksensoren.'],
+  'Cargando estadísticas…':['Statistiken werden geladen…','Chargement des statistiques…','Caricamento delle statistiche…','A carregar estatísticas…','Statistieken laden…'],
+  'Estadísticas no disponibles.':['Statistiken nicht verfügbar.','Statistiques indisponibles.','Statistiche non disponibili.','Estatísticas indisponíveis.','Statistieken niet beschikbaar.']
+})){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
+
+for(const [key,labels] of Object.entries({
+  'Desde':['Von','Du','Dal','De','Van'],
+  'Hasta':['Bis','Au','Al','Até','Tot'],
+  'Aplicar':['Anwenden','Appliquer','Applica','Aplicar','Toepassen'],
+  'Personalizado':['Benutzerdefiniert','Personnalisé','Personalizzato','Personalizado','Aangepast']
+})){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
+
+for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Ladevorgänge","Recharges récentes","Ricariche recenti","Carregamentos recentes","Recente laadsessies"],"Manguera de carga":["Ladekabel","Câble de recharge","Cavo di ricarica","Cabo de carregamento","Laadkabel"],"No hay sesiones en los últimos 7 días.":["Keine Ladevorgänge in den letzten 7 Tagen.","Aucune recharge ces 7 derniers jours.","Nessuna ricarica negli ultimi 7 giorni.","Sem sessões nos últimos 7 dias.","Geen sessies in de afgelopen 7 dagen."]})){
+  ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
+}
+
+for(const [key,translations] of Object.entries({"Sesiones a mostrar":["Anzahl der Ladevorgänge","Sessions à afficher","Sessioni da mostrare","Sessões a mostrar","Sessies tonen"],"Periodo de carga":["Ladezeitraum","Période de recharge","Periodo di ricarica","Período de carregamento","Laadperiode"],"Recientes":["Letzte","Récentes","Recenti","Recentes","Recent"],"No hay sesiones en este periodo.":["Keine Ladevorgänge in diesem Zeitraum.","Aucune session sur cette période.","Nessuna sessione in questo periodo.","Sem sessões neste período.","Geen sessies in deze periode."]})){
+  ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
+}
+
+['{count} von {total} Tagen mit Daten','{count} jours sur {total} avec des données','{count} giorni su {total} con dati','{count} de {total} dias com dados','{count} van {total} dagen met gegevens'].forEach((label,index)=>{EXTRA[['de','fr','it','pt','nl'][index]]["{count} de {total} días con datos"]=label;});
+
+for(const [key,translations] of Object.entries({"Incluir hoy":["Heute einbeziehen","Inclure aujourd’hui","Includi oggi","Incluir hoje","Vandaag meenemen"],"Hoy (parcial)":["Heute (vorläufig)","Aujourd’hui (partiel)","Oggi (parziale)","Hoje (parcial)","Vandaag (gedeeltelijk)"]})){
+  ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
+}

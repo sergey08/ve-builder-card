@@ -3,7 +3,7 @@ import {plainFieldStyles} from './styles.js';
 import {vehicleStatus,vehicleStatusStyles} from './vehicle-status.js';
 import {vehicleRain,rainStyles} from './rain.js';
 import {language,translate,standardLabel} from './i18n.js';
-import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice} from './core.js';
+import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
 import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles} from './battery.js';
 import './editor.js';
@@ -383,7 +383,17 @@ export class VEBuilderCard extends HTMLElement {
   }
   expenses(block){
     const prices=`<div class="expense-prices">${(block.prices??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong><span>${escape(this.label(f.name)||this.t('Precio'))}</span>${f.show_date===false?'':`<em>${this.t('Lectura')}: ${escape(this.date(f.entity))}</em>`}</button>`).join('')}</div>`;
-    return this.chargingSources(block.charging_sources)+prices+(block.groups??[]).map(g=>`<div class="expense-group ${['solar','diesel'].includes(g.style)?g.style:'cost'}" style="margin:10px 16px"><div class="expense-label"><ha-icon icon="${escape(g.icon||'mdi:cash')}"></ha-icon>${escape(this.label(g.name)||'Grupo')}</div><div class="expense-values" style="grid-template-columns:repeat(${Math.max(1,Math.min(4,g.fields?.length??0))},minmax(0,1fr))">${(g.fields??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><span>${escape(this.label(f.name)||this.t('Importe'))}</span><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong></button>`).join('')}</div></div>`).join('');
+    const groups=block.groups??[];
+    const periods=groups[0]?.fields?.map(field=>this.label(field.name))??[];
+    const sharedPeriods=groups.length>1&&periods.length>0&&periods.length<=4&&periods.every(Boolean)
+      &&groups.every(group=>group.fields?.length===periods.length&&group.fields.every((field,index)=>this.label(field.name)===periods[index]));
+    const groupStyle=group=>['solar','diesel'].includes(group.style)?group.style:'cost';
+    const groupName=group=>this.label(group.name)||this.t('Grupo');
+    const compact=()=>`<table class="expense-summary"><thead><tr><td></td>${periods.map(period=>`<th scope="col">${escape(period)}</th>`).join('')}</tr></thead><tbody>
+      ${groups.map(group=>`<tr class="${groupStyle(group)}"><th scope="row">${escape(groupName(group))}</th>${group.fields.map(field=>`<td><button class="${this.severity(field)}" data-field="${escape(field.id)}"><strong>${escape(stateText(this.state[field.entity],field,this.lang))}</strong></button></td>`).join('')}</tr>`).join('')}
+    </tbody></table>`;
+    const breakdown=sharedPeriods?compact():groups.map(g=>`<div class="expense-group ${['solar','diesel'].includes(g.style)?g.style:'cost'}"><div class="expense-label"><ha-icon icon="${escape(g.icon||'mdi:cash')}"></ha-icon>${escape(this.label(g.name)||'Grupo')}</div><div class="expense-values" style="grid-template-columns:repeat(${Math.max(1,Math.min(4,g.fields?.length??0))},minmax(0,1fr))">${(g.fields??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><span>${escape(this.label(f.name)||this.t('Importe'))}</span><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong></button>`).join('')}</div></div>`).join('');
+    return this.chargingSources(block.charging_sources)+prices+breakdown+this.recentCharges(block);
   }
   controls(block,modes=block.type==='modes'){
     return `<div class="${modes?'mode-grid compact-modes':'action-grid compact-actions'}">${(block.fields??[]).map(f=>{
@@ -406,10 +416,260 @@ export class VEBuilderCard extends HTMLElement {
   }
   limits(block){return `<div class="charge-limits">${(block.fields??[]).map(f=>{const state=this.state[f.entity],a=state?.attributes??{},value=number(state?.state),valid=!f.read_only&&value!==null&&number(a.min)!==null&&number(a.max)!==null&&a.max>a.min;return `<label class="limit-row ${this.severity(f)}"><div class="limit-heading"><span>${escape(this.label(f.name)||a.friendly_name||this.t('Límite'))}</span><strong data-limit-label="${escape(f.id)}">${escape(stateText(state,f,this.lang))}</strong></div><input type="range" data-limit="${escape(f.id)}" aria-label="${escape(this.label(f.name)||this.t('Límite'))}" min="${escape(a.min??0)}" max="${escape(a.max??100)}" step="${escape(a.step??1)}" value="${escape(value??0)}" ${!valid?'disabled':''}/></label>`;}).join('')}</div>`;}
   allFields(){return (this.config.blocks??[]).flatMap(b=>[...(b.fields??[]),...(b.prices??[]),...(b.groups??[]).flatMap(g=>g.fields??[]),...(isBatteryBlock(b)?[batteryVehicleLimitField(b)].filter(Boolean):[])]);}
+  statisticsRange(blockId){
+    const timeZone=this._hass.config?.time_zone||Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const date=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+    const dayMs=86400000,today=Date.parse(date.format(new Date())+'T00:00:00Z');
+    const period=this._statisticsPeriods?.get(blockId)??7;
+    const custom=period==='custom'?this._statisticsRanges?.get(blockId):undefined;
+    const iso=value=>new Date(value).toISOString().slice(0,10);
+    const defaultFrom=iso(today-(period==='custom'?30:period)*dayMs);
+    const includeToday=this._statisticsIncludeToday?.has(blockId)??false;
+    const todayDate=iso(today),latest=includeToday?todayDate:iso(today-dayMs);
+    const to=custom?.to&&custom.to<latest?custom.to:latest;
+    const from=custom?.from? (custom.from>to?to:custom.from):defaultFrom;
+    const start=Date.parse(from+'T00:00:00Z'),end=Date.parse(to+'T00:00:00Z');
+    return {date,timeZone,period,from,to,start,end,dayMs,latest,includeToday,partialDay:to===todayDate?todayDate:undefined};
+  }
+  syncVehicleStatistics(){
+    const blocks=this.config.blocks.filter(block=>block.type==='statistics');
+    if(!blocks.length||typeof this._hass.callWS!=='function')return;
+    this._vehicleStatistics??=new Map();
+    const cache=this._vehicleStatistics;
+    for(const block of blocks){
+      const ids=[...new Set(Object.keys(VEHICLE_STATISTICS).map(key=>block.statistics?.[key]).filter(Boolean))];
+      if(!ids.length){cache.delete(block.id);continue;}
+      const {date,timeZone,from,to,start,end,dayMs}=this.statisticsRange(block.id);
+      const key=JSON.stringify([timeZone,from,to,ids]);
+      const old=cache.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const dates=Array.from({length:(end-start)/dayMs+1},(_,index)=>new Date(start+index*dayMs).toISOString().slice(0,10));
+      const entry={key,dates,loading:true};
+      cache.set(block.id,entry);
+      this._dirty=true;
+      const finish=(data,error=false)=>{
+        if(cache.get(block.id)!==entry)return;
+        Object.assign(entry,{data,error,loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      };
+      this._hass.callWS({
+        type:'recorder/statistics_during_period',statistic_ids:ids,period:'day',types:['change'],
+        start_time:new Date(start-dayMs).toISOString(),end_time:new Date(Math.min(Date.now(),end+2*dayMs)).toISOString(),
+      }).then(result=>finish(Object.fromEntries(ids.map(id=>[id,new Map(
+        (result[id]??[]).filter(row=>Number.isFinite(row.change)).map(row=>[date.format(new Date(row.start)),row.change])
+      )])))).catch(()=>finish({},true));
+    }
+  }
+  syncRecentCharges(){
+    if(typeof this._hass.callWS!=='function')return;
+    const blocks=this.config.blocks.filter(block=>block.type==='expenses');
+    this._recentCharges??=new Map();
+    for(const block of blocks){
+      const {connector_entity:connector,charged_entity:energy,cost_entity:cost,solar_savings_entity:savings}=block.recent_charges??{};
+      if(!connector){this._recentCharges.delete(block.id);continue;}
+      const counters={energy,cost,savings};
+      const ids=[...new Set([connector,...Object.values(counters)].filter(Boolean))];
+      const range=this._recentChargeRanges?.get(block.id);
+      const timeZone=this._hass.config?.time_zone;
+      const key=JSON.stringify([connector,counters,range,timeZone]),old=this._recentCharges.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const entry={key,loading:true};
+      this._recentCharges.set(block.id,entry);
+      this._dirty=true;
+      const now=Date.now(),dayMs=86400000;
+      const startTime=range?Date.parse(range.from+'T00:00:00Z')-dayMs:now-10*dayMs;
+      const endTime=range?Math.min(now,Date.parse(range.to+'T00:00:00Z')+8*dayMs):now;
+      const localDay=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+      this._hass.callWS({
+        type:'history/history_during_period',
+        start_time:new Date(startTime).toISOString(),end_time:new Date(endTime).toISOString(),
+        entity_ids:ids,minimal_response:true,no_attributes:true,
+        significant_changes_only:false,
+      }).then(history=>{
+        const readings=id=>(history[id]??[]).map(row=>{
+          const timestamp=row.lu??row.last_updated;
+          return {state:row.s??row.state,time:typeof timestamp==='number'?timestamp*1000:Date.parse(timestamp)};
+        }).filter(row=>Number.isFinite(row.time)).sort((a,b)=>a.time-b.time);
+        const counterReader=id=>{
+          const rows=readings(id).filter(row=>row.state?.trim()&&Number.isFinite(Number(row.state)));
+          let index=0,previous;
+          return time=>{
+            let total=0,known=previous!==undefined;
+            while(index<rows.length&&rows[index].time<=time){
+              const value=Number(rows[index++].state);
+              if(previous!==undefined){
+                known=true;
+                total+=value>=previous?value-previous:Math.max(0,value);
+              }
+              previous=value;
+            }
+            return known?total:undefined;
+          };
+        };
+        const meters=Object.entries(counters).filter(([,id])=>id).map(([name,id])=>[name,counterReader(id)]);
+        const totalsAt=time=>Object.fromEntries(meters.map(([name,read])=>[name,read(time)]));
+        const sessions=[];
+        let start=null,previous;
+        for(const {state,time} of readings(connector)){
+          if(state==='on'&&previous==='off'){start=time;totalsAt(time);}
+          if(state==='off'&&start!==null){
+            sessions.push({start,end:time,...totalsAt(time)});
+            start=null;
+          }
+          if(state==='on'||state==='off')previous=state;
+        }
+        entry.sessions=sessions.filter(({start})=>{
+          if(!range)return true;
+          const day=localDay.format(start);
+          return day>=range.from&&day<=range.to;
+        }).reverse();
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._recentCharges.get(block.id)!==entry)return;
+        Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
+  recentCharges(block){
+    if(!block.recent_charges?.connector_entity)return '';
+    const entry=this._recentCharges?.get(block.id);
+    const timeZone=this._hass.config?.time_zone;
+    const date=new Intl.DateTimeFormat(this.lang,{timeZone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    const unit=this.state[block.recent_charges.charged_entity]?.attributes?.unit_of_measurement??'';
+    const id=escape(block.id);
+    const limit=this._recentChargeLimits?.get(block.id)??5;
+    const range=this._recentChargeRanges?.get(block.id);
+    const draft=this._recentChargeDrafts?.get(block.id)??range;
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const rows=entry?.sessions?.slice(0,limit).map(session=>{
+      const minutes=Math.round((session.end-session.start)/60000);
+      const duration=[minutes>=60?Math.floor(minutes/60)+' h':'',minutes%60+' min'].filter(Boolean).join(' ');
+      const energy=Number.isFinite(session.energy)?[format(session.energy,2,this.lang),unit].filter(Boolean).join(' '):'';
+      const showAmount=(value,id,label,className)=>{
+        const unit=this.state[id]?.attributes?.unit_of_measurement??'';
+        return `<small class="${className}">${escape(this.t(label)+' · '+[format(value,2,this.lang),unit].filter(Boolean).join(' '))}</small>`;
+      };
+      const savings=session.savings>0?showAmount(session.savings,block.recent_charges.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
+      const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.recent_charges.cost_entity,'Coste de carga','ve-charge-cost'):'';
+      return `<li><div><b>${escape(date.format(session.start))}</b><small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
+    }).join('');
+    const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
+    return `<style>
+      .ve-recent-charges{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
+      .ve-recent-amount{text-align:end}
+      .ve-charge-options{margin:2px 0}
+      .ve-charge-options summary{min-height:28px;line-height:28px;cursor:pointer;font-size:.85em;color:var(--secondary-text-color)}
+      .ve-charge-controls{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:end;margin:4px 0}
+      .ve-charge-controls label{font-size:.85em;color:var(--secondary-text-color);display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+      .ve-charge-controls input,.ve-charge-controls select,.ve-charge-controls button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:6px;padding:4px}
+      .ve-recent-charges .ve-charge-cost{color:var(--error-color,#db4437)}
+      .ve-recent-charges .ve-charge-savings{color:var(--success-color,#43a047)}
+      .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
+      .ve-recent-charges h3{font-size:1em}
+      .ve-recent-charges li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--divider-color)}
+      .ve-recent-charges li:last-child{border-bottom:0;padding-bottom:0}
+      .ve-recent-charges small{display:block;color:var(--secondary-text-color);margin-top:1px;line-height:1.25}
+    </style><section class="ve-recent-charges"><h3>${escape(this.t('Cargas recientes'))}</h3>
+      <details class="ve-charge-options" data-charge-options="${id}" ${this._chargeOptionsOpen?.has(block.id)?'open':''}>
+      <summary>${escape(this.t('Periodo de carga'))} · ${limit}</summary>
+      <div class="ve-charge-controls">
+        <label>${escape(this.t('Sesiones a mostrar'))} <select data-charge-limit="${id}">${[5,10,20].map(value=>`<option value="${value}" ${value===limit?'selected':''}>${value}</option>`).join('')}</select></label>
+        <label>${escape(this.t('Periodo de carga'))} <select data-charge-period="${id}"><option value="recent">${escape(this.t('Recientes'))}</option><option value="custom" ${this._recentChargeCustom?.has(block.id)?'selected':''}>${escape(this.t('Personalizado'))}</option></select></label>
+      </div>
+      ${this._recentChargeCustom?.has(block.id)?`<form class="ve-charge-controls" data-charge-range="${id}">
+        <label>${escape(this.t('Desde'))}<input required type="date" name="from" max="${today}" value="${escape(draft?.from??today)}"></label>
+        <label>${escape(this.t('Hasta'))}<input required type="date" name="to" max="${today}" value="${escape(draft?.to??today)}"></label>
+        <button type="submit">${escape(this.t('Aplicar'))}</button>
+      </form>`:''}
+      </details>
+      ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(this.t(message))}</small>`}</section>`;
+  }
+  vehicleStatistics(block){
+    const settings=block.statistics??{};
+    const metrics=Object.entries(VEHICLE_STATISTICS).filter(([key])=>settings[key]);
+    if(!metrics.length)return `<p class="empty">${escape(this.t('Configura los sensores de estadísticas.'))}</p>`;
+    const entry=this._vehicleStatistics?.get(block.id);
+    const {period,from,to,latest,includeToday,partialDay}=this.statisticsRange(block.id);
+    const draft=this._statisticsDrafts?.get(block.id)??{from,to};
+    const control=`<label style="display:block;padding:0 12px 8px">${escape(this.t('Días completos'))} <select data-statistics-period="${escape(block.id)}">${[7,30,90,'custom'].map(value=>`<option value="${value}" ${period===value?'selected':''}>${value==='custom'?escape(this.t('Personalizado')):value}</option>`).join('')}</select></label>
+      <label style="display:block;padding:0 12px 8px"><input type="checkbox" data-statistics-today="${escape(block.id)}" ${includeToday?'checked':''}> ${escape(this.t('Incluir hoy'))}</label>
+      ${period==='custom'?`<form data-statistics-range="${escape(block.id)}" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;padding:0 12px 8px">
+        <label>${escape(this.t('Desde'))}<input style="display:block" required name="from" type="date" max="${latest}" value="${escape(draft.from)}"></label>
+        <label>${escape(this.t('Hasta'))}<input style="display:block" required name="to" type="date" max="${latest}" value="${escape(draft.to)}"></label>
+        <button type="submit">${escape(this.t('Aplicar'))}</button></form>`:''}`;
+    if(!entry||entry.loading||entry.error)return control+`<p class="empty" role="status">${escape(this.t(entry?.loading?'Cargando estadísticas…':'Estadísticas no disponibles.'))}</p>`;
+    const selection=this._statisticsSelection?.get(block.id);
+    const selected=metrics.some(([key])=>key===selection?.metric)?selection.metric:metrics[0][0];
+    const dateFormat=new Intl.DateTimeFormat(this.lang,{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+    const date=day=>dateFormat.format(new Date(day+'T00:00:00Z'));
+    const items=metrics.map(([key,label])=>{
+      const id=settings[key],unit=this.state[id]?.attributes?.unit_of_measurement??'';
+      const readings=entry.dates.map(day=>entry.data[id]?.get(day)),valid=readings.filter(Number.isFinite);
+      const display=value=>Number.isFinite(value)?[format(value,key==='distance_entity'?0:2,this.lang),unit].filter(Boolean).join(' '):this.t('Sin datos');
+      return {key,label,readings,valid,display,total:valid.length?valid.reduce((sum,value)=>sum+value,0):null};
+    });
+    const item=items.find(metric=>metric.key===selected);
+    const completeDays=entry.dates.length-(partialDay?1:0);
+    const groupSize=Math.max(1,Math.ceil(completeDays/(partialDay?29:30)));
+    const axisDate=new Intl.DateTimeFormat(this.lang,{timeZone:'UTC',day:'numeric',month:'short'});
+    const axis=[entry.dates[0],entry.dates[Math.floor((entry.dates.length-1)/2)],entry.dates.at(-1)];
+    const coverage=(count,total)=>this.t('{count} de {total} días con datos').replace('{count}',count).replace('{total}',total);
+    const groups=[];
+    for(let index=0;index<entry.dates.length;){
+      const end=index===completeDays?index+1:Math.min(index+groupSize,completeDays);
+      const values=item.readings.slice(index,end).filter(Number.isFinite);
+      groups.push({first:entry.dates[index],last:entry.dates[end-1],count:values.length,days:end-index,value:values.length?values.reduce((sum,value)=>sum+value,0):null});
+      index=end;
+    }
+    const values=groups.map(group=>group.value).filter(Number.isFinite);
+    const minimum=Math.min(0,...values),maximum=Math.max(0,...values),scale=maximum-minimum||1;
+    const dayText=index=>{
+      const {first,last,value,count,days}=groups[index];
+      const label=first===last?date(first):date(first)+' – '+date(last);
+      return [label,first===partialDay?this.t('Hoy (parcial)'):'',item.display(value),days>1&&count<days?coverage(count,days):''].filter(Boolean).join(' · ');
+    };
+    const blockKey=escape(block.id);
+    const summary=items.map(metric=>`<button type="button" class="ve-stat-total" data-statistics-metric="${blockKey}" value="${escape(metric.key)}" aria-pressed="${metric.key===selected}"><span>${escape(this.t(metric.label))}</span><b>${escape(metric.display(metric.total))}</b></button>`).join('');
+    const bars=groups.map(({first,value},index)=>{
+      const valid=Number.isFinite(value);
+      const bottom=(Math.min(0,valid?value:0)-minimum)/scale*100;
+      const height=valid?Math.max(2,Math.abs(value)/scale*100):2;
+      return `<button type="button" class="ve-stat-bar${!valid?' ve-stat-gap':value===0?' ve-stat-zero':''}${first===partialDay?' ve-stat-partial':''}" data-statistics-day="${blockKey}" value="${index}" aria-pressed="${selection?.day===index}" aria-label="${escape(dayText(index))}" title="${escape(dayText(index))}"><span style="bottom:${bottom}%;height:${height}%"></span></button>`;
+    }).join('');
+    return control+`<style>
+      .ve-stats{padding:0 12px 12px}
+      .ve-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:9px 0 12px}
+      .ve-stat-total{min-width:0;padding:9px;text-align:start;border:1px solid var(--divider-color);border-radius:10px;background:transparent;color:var(--primary-text-color);font:inherit;cursor:pointer;overflow-wrap:anywhere}
+      .ve-stat-total[aria-pressed=true]{border-color:var(--primary-color)}
+      .ve-stat-total span,.ve-stat-total b{display:block;line-height:1.35}
+      .ve-stat-total span,.ve-stat-range{color:var(--secondary-text-color);font-size:.85em}
+      .ve-stat-total b{margin-top:4px;font-size:1.25em;font-variant-numeric:tabular-nums}
+      .ve-stat-chart{display:grid;height:66px;gap:1px;margin:4px 0}
+      .ve-stat-bar{border:0;background:transparent;position:relative;padding:0;min-width:0;cursor:pointer}
+      .ve-stat-bar[aria-pressed=true]{outline:1px solid var(--primary-text-color);outline-offset:-1px}
+      .ve-stat-meta,.ve-stat-axis{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px}
+      .ve-stat-meta{flex-wrap:wrap}
+      .ve-stat-bar span{position:absolute;inset-inline:1px;border-radius:2px;pointer-events:none;background:var(--primary-color)}
+      .ve-stat-partial{border-inline:1px dashed var(--secondary-text-color)}
+      .ve-stat-zero span{min-height:2px}
+      .ve-stat-gap span{height:0!important;border-top:1px dashed var(--secondary-text-color);border-radius:0;background:none;opacity:.65}
+    </style>
+    <div class="ve-stats">
+      <div class="ve-stat-meta"><small class="ve-stat-range">${escape(date(entry.dates[0])+' – '+date(entry.dates.at(-1)))}</small><small class="ve-stat-range">${escape(coverage(item.valid.length,entry.dates.length))}</small></div>
+      <div class="ve-stat-grid">${summary}</div>
+      ${item.valid.length?`<div class="ve-stat-chart" role="group" aria-label="${escape(this.t(item.label))}" style="grid-template-columns:repeat(${groups.length},minmax(0,1fr))">${bars}</div>
+      <div class="ve-stat-axis ve-stat-range" aria-hidden="true">${axis.map((day,index)=>`<span>${axis.indexOf(day)===index?escape(axisDate.format(new Date(day+'T00:00:00Z'))):''}</span>`).join('')}</div>
+      <small class="ve-stat-range" role="status">${groups[selection?.day]?escape(dayText(selection.day)):partialDay?escape(this.t('Hoy (parcial)')):''}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
+    </div>`;
+  }
   render(){
     if(!this._hass||!this.config)return;
     // HA state objects are immutable: compare only entities used by this card.
     if(this._editingSlider||this._batteryConfirm)return;
+    this.syncVehicleStatistics();
+    this.syncRecentCharges();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
     const unchanged=!this._dirty&&this._renderLanguage===this.lang&&this._renderUser===this._hass.user&&this._renderStates?.length===states.length&&states.every((state,i)=>state===this._renderStates[i]);
@@ -433,7 +693,7 @@ export class VEBuilderCard extends HTMLElement {
     const renderSection=block=>{
       if(block.type==='actions'&&!block.fields?.some(field=>field.entity))return '';
       if(block.type==='map'&&!block.entity)return '';
-      let content='';if(sources.has(block)){content=renderBattery(this,block,sources.get(block),renderSection);}else switch(block.type){case'start':content=this.start(block);break;case'fields':content=this.fields(block.fields);break;case'power':content=this.power(block);break;case'modes':case'actions':content=this.controls(block);break;case'limits':content=this.limits(block);break;case'tyres':content=this.tyres(block);break;case'expenses':content=this.expenses(block);break;case'map':content=`<div data-map="${escape(block.id)}"></div>`;break;default:content=`<p class="empty">${this.t('Bloque no compatible.')}</p>`;}
+      let content='';if(sources.has(block)){content=renderBattery(this,block,sources.get(block),renderSection);}else switch(block.type){case'start':content=this.start(block);break;case'fields':content=this.fields(block.fields);break;case'power':content=this.power(block);break;case'modes':case'actions':content=this.controls(block);break;case'limits':content=this.limits(block);break;case'tyres':content=this.tyres(block);break;case'expenses':content=this.expenses(block);break;case'statistics':content=this.vehicleStatistics(block);break;case'map':content=`<div data-map="${escape(block.id)}"></div>`;break;default:content=`<p class="empty">${this.t('Bloque no compatible.')}</p>`;}
       const title=sources.has(block)&&(!block.title||block.type==='modes'&&standardLabel(block.title,'es')==='Modos de carga')?this.t('Batería'):this.label(block.title);
       const freshness=this.blockFreshness(block);return `<section class="${freshness.status==='stale'?'data-stale':''}" data-block="${escape(block.id)}">${title?`<header>${escape(title)}</header>`:''}${this.freshnessBadge(block,freshness)}${content}${this.label(block.note)?`<footer>${escape(this.label(block.note))}</footer>`:''}</section>`;};
     const body=blocks.filter(block=>!embedded.has(block)).map(renderSection).join('');
@@ -464,6 +724,95 @@ export class VEBuilderCard extends HTMLElement {
       catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
       finally{this._cabinActionPending=false;}
     }));
+    this.shadowRoot.querySelectorAll('[data-charge-options]').forEach(details=>details.addEventListener('toggle',()=>{
+      this._chargeOptionsOpen??=new Set();
+      if(details.open)this._chargeOptionsOpen.add(details.dataset.chargeOptions);
+      else this._chargeOptionsOpen.delete(details.dataset.chargeOptions);
+    }));
+    this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
+      this._recentChargeLimits??=new Map();
+      this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));
+      this._dirty=true;
+      this.render();
+    }));
+    this.shadowRoot.querySelectorAll('[data-charge-period]').forEach(select=>select.addEventListener('change',()=>{
+      const id=select.dataset.chargePeriod;
+      this._recentChargeCustom??=new Set();
+      if(select.value==='custom')this._recentChargeCustom.add(id);
+      else {
+        this._recentChargeCustom.delete(id);
+        this._recentChargeRanges?.delete(id);
+      }
+      this._dirty=true;
+      this.render();
+    }));
+    this.shadowRoot.querySelectorAll('[data-charge-range]').forEach(form=>{
+      const id=form.dataset.chargeRange,from=form.elements.namedItem('from'),to=form.elements.namedItem('to');
+      to.min=from.value;
+      form.addEventListener('input',()=>{
+        this._recentChargeDrafts??=new Map();
+        this._recentChargeDrafts.set(id,{from:from.value,to:to.value});
+        to.min=from.value;
+      });
+      form.addEventListener('submit',event=>{
+        event.preventDefault();
+        if(!form.reportValidity()||to.value<from.value)return;
+        this._recentChargeRanges??=new Map();
+        this._recentChargeRanges.set(id,{from:from.value,to:to.value});
+        this._dirty=true;
+        this.render();
+      });
+    });
+    this.shadowRoot.querySelectorAll('[data-statistics-today]').forEach(input=>input.addEventListener('change',()=>{
+      const id=input.dataset.statisticsToday;
+      this._statisticsIncludeToday??=new Set();
+      if(input.checked)this._statisticsIncludeToday.add(id);
+      else this._statisticsIncludeToday.delete(id);
+      this._statisticsDrafts?.delete(id);
+      const selection=this._statisticsSelection?.get(id);
+      if(selection)delete selection.day;
+      this._dirty=true;
+      this.render();
+    }));
+    this.shadowRoot.querySelectorAll('[data-statistics-period]').forEach(select=>select.addEventListener('change',()=>{
+      this._statisticsPeriods??=new Map();
+      this._statisticsPeriods.set(select.dataset.statisticsPeriod,select.value==='custom'?'custom':Number(select.value));
+      const selection=this._statisticsSelection?.get(select.dataset.statisticsPeriod);
+      if(selection)delete selection.day;
+      this._dirty=true;
+      this.render();
+    }));
+    this.shadowRoot.querySelectorAll('[data-statistics-range]').forEach(form=>{
+      const id=form.dataset.statisticsRange,from=form.elements.namedItem('from'),to=form.elements.namedItem('to');
+      form.addEventListener('input',()=>{
+        this._statisticsDrafts??=new Map();
+        this._statisticsDrafts.set(id,{from:from.value,to:to.value});
+        to.min=from.value;
+      });
+      to.min=from.value;
+      form.addEventListener('submit',event=>{
+        event.preventDefault();
+        if(!form.reportValidity()||to.value<from.value)return;
+        this._statisticsRanges??=new Map();
+        this._statisticsRanges.set(id,{from:from.value,to:to.value});
+        const selection=this._statisticsSelection?.get(id);
+        if(selection)delete selection.day;
+        this._dirty=true;
+        this.render();
+      });
+    });
+    for(const kind of ['metric','day']){
+      const attribute='data-statistics-'+kind;
+      this.shadowRoot.querySelectorAll('['+attribute+']').forEach(button=>button.addEventListener('click',event=>{
+        const blockId=button.getAttribute(attribute),value=button.value;
+        this._statisticsSelection??=new Map();
+        const selection=this._statisticsSelection.get(blockId)??{};
+        this._statisticsSelection.set(blockId,kind==='metric'?{metric:value}:{...selection,day:Number(value)});
+        this._dirty=true;
+        this.render();
+        if(event.detail===0)[...this.shadowRoot.querySelectorAll('['+attribute+']')].find(item=>item.getAttribute(attribute)===blockId&&item.value===value)?.focus();
+      }));
+    }
     this.shadowRoot.querySelectorAll('[data-cabin-action]').forEach(el=>{
       const target=el.dataset.cabinTarget;
       let timer,pointer,longPress=false;

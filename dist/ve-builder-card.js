@@ -2210,6 +2210,29 @@ Object.assign(EN,{
   "Manual": "Manual",
   "Calentar": "Heat",
   "Enfriar": "Cool",
+  "Desde": "From",
+  "Hasta": "To",
+  "Aplicar": "Apply",
+  "Personalizado": "Custom",
+  "Estadísticas": "Statistics",
+  "Incluir hoy": "Include today",
+  "Hoy (parcial)": "Today (partial)",
+  "{count} de {total} días con datos": "{count} of {total} days with data",
+  "Sesiones a mostrar": "Sessions to show",
+  "Periodo de carga": "Charging period",
+  "Recientes": "Recent",
+  "No hay sesiones en este periodo.": "No sessions in this period.",
+  "Cargas recientes": "Recent charges",
+  "Manguera de carga": "Charging cable",
+  "No hay sesiones en los últimos 7 días.": "No sessions in the last 7 days.",
+  "Histórico de distancia, carga y coste.": "Distance, charging and cost history.",
+  "Distancia recorrida": "Distance travelled",
+  "Energía cargada": "Energy charged",
+  "Carga solar": "Solar charging",
+  "Días completos": "Complete days",
+  "Configura los sensores de estadísticas.": "Configure the statistics sensors.",
+  "Cargando estadísticas…": "Loading statistics…",
+  "Estadísticas no disponibles.": "Statistics unavailable.",
   "Apagar todo": "Turn everything off",
   "Desempañar delantero": "Front defrost",
   "Desempañar trasero": "Rear defrost",
@@ -2553,8 +2576,47 @@ for(const [key,labels] of Object.entries({
   ]
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
 
-const VERSION = '1.10.1';
-const TYPES = {start:'Inicio con imagen', fields:'Datos y sensores', modes:'Botones de selección', battery:'Batería', power:'Potencia de carga', limits:'Controles deslizantes', actions:'Botones de acciones', map:'Mapa de ubicación', expenses:'Gastos y ahorro', tyres:'Estado del vehículo'};
+for(const [key,labels] of Object.entries({
+  'Estadísticas':['Statistiken','Statistiques','Statistiche','Estatísticas','Statistieken'],
+  'Histórico de distancia, carga y coste.':['Verlauf von Strecke, Ladung und Kosten.','Historique de la distance, de la recharge et des coûts.','Storico di distanza, ricarica e costi.','Histórico de distância, carregamento e custos.','Geschiedenis van afstand, laden en kosten.'],
+  'Distancia recorrida':['Gefahrene Strecke','Distance parcourue','Distanza percorsa','Distância percorrida','Afgelegde afstand'],
+  'Energía cargada':['Geladene Energie','Énergie chargée','Energia ricaricata','Energia carregada','Geladen energie'],
+  'Carga solar':['Solarladung','Recharge solaire','Ricarica solare','Carregamento solar','Laden met zonne-energie'],
+  'Días completos':['Volle Tage','Jours complets','Giorni completi','Dias completos','Volledige dagen'],
+  'Configura los sensores de estadísticas.':['Statistiksensoren konfigurieren.','Configurez les capteurs de statistiques.','Configura i sensori delle statistiche.','Configure os sensores de estatísticas.','Configureer de statistieksensoren.'],
+  'Cargando estadísticas…':['Statistiken werden geladen…','Chargement des statistiques…','Caricamento delle statistiche…','A carregar estatísticas…','Statistieken laden…'],
+  'Estadísticas no disponibles.':['Statistiken nicht verfügbar.','Statistiques indisponibles.','Statistiche non disponibili.','Estatísticas indisponíveis.','Statistieken niet beschikbaar.']
+})){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
+
+for(const [key,labels] of Object.entries({
+  'Desde':['Von','Du','Dal','De','Van'],
+  'Hasta':['Bis','Au','Al','Até','Tot'],
+  'Aplicar':['Anwenden','Appliquer','Applica','Aplicar','Toepassen'],
+  'Personalizado':['Benutzerdefiniert','Personnalisé','Personalizzato','Personalizado','Aangepast']
+})){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
+
+for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Ladevorgänge","Recharges récentes","Ricariche recenti","Carregamentos recentes","Recente laadsessies"],"Manguera de carga":["Ladekabel","Câble de recharge","Cavo di ricarica","Cabo de carregamento","Laadkabel"],"No hay sesiones en los últimos 7 días.":["Keine Ladevorgänge in den letzten 7 Tagen.","Aucune recharge ces 7 derniers jours.","Nessuna ricarica negli ultimi 7 giorni.","Sem sessões nos últimos 7 dias.","Geen sessies in de afgelopen 7 dagen."]})){
+  ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
+}
+
+for(const [key,translations] of Object.entries({"Sesiones a mostrar":["Anzahl der Ladevorgänge","Sessions à afficher","Sessioni da mostrare","Sessões a mostrar","Sessies tonen"],"Periodo de carga":["Ladezeitraum","Période de recharge","Periodo di ricarica","Período de carregamento","Laadperiode"],"Recientes":["Letzte","Récentes","Recenti","Recentes","Recent"],"No hay sesiones en este periodo.":["Keine Ladevorgänge in diesem Zeitraum.","Aucune session sur cette période.","Nessuna sessione in questo periodo.","Sem sessões neste período.","Geen sessies in deze periode."]})){
+  ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
+}
+
+['{count} von {total} Tagen mit Daten','{count} jours sur {total} avec des données','{count} giorni su {total} con dati','{count} de {total} dias com dados','{count} van {total} dagen met gegevens'].forEach((label,index)=>{EXTRA[['de','fr','it','pt','nl'][index]]["{count} de {total} días con datos"]=label;});
+
+for(const [key,translations] of Object.entries({"Incluir hoy":["Heute einbeziehen","Inclure aujourd’hui","Includi oggi","Incluir hoje","Vandaag meenemen"],"Hoy (parcial)":["Heute (vorläufig)","Aujourd’hui (partiel)","Oggi (parziale)","Hoje (parcial)","Vandaag (gedeeltelijk)"]})){
+  ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
+}
+
+const VERSION = '1.11.0';
+const VEHICLE_STATISTICS={
+  distance_entity:'Distancia recorrida',
+  charged_entity:'Energía cargada',
+  solar_entity:'Carga solar',
+  cost_entity:'Coste de carga'
+};
+const TYPES = {start:'Inicio con imagen', fields:'Datos y sensores', modes:'Botones de selección', battery:'Batería', power:'Potencia de carga', limits:'Controles deslizantes', actions:'Botones de acciones', map:'Mapa de ubicación', expenses:'Gastos y ahorro', tyres:'Estado del vehículo',statistics:'Estadísticas'};
 const BLOCK_DESCRIPTIONS = {"start": "Imagen del coche, datos destacados y estado de carga.", "fields": "Valores de sensores, información y barras de progreso.", "battery": "Nivel de batería y controles de carga.", "modes": "Opciones con estado activo o inactivo, como los modos de carga.", "power": "Potencia real de carga, escala y datos relacionados.", "limits": "Ajustes numéricos mediante input_number, como límites de carga.", "actions": "Interruptores, cerraduras y acciones mediante botones.", "map": "Posición y recorrido del vehículo sobre un mapa.", "expenses": "Precios de referencia, costes y ahorros por periodos.", "tyres": "Diagrama con neumáticos, puertas, capó, maletero y marcha."};
 const POSITIONS = {front_left:'Delantera izquierda', front_right:'Delantera derecha', rear_left:'Trasera izquierda', rear_right:'Trasera derecha'};
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `ve-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -2626,7 +2688,8 @@ const CARD_SECTIONS={
   car:{label:'Coche y acciones',icon:'mdi:car',description:'Imagen del coche, botones de acción y ubicación GPS.'},
   map:{label:'Mapa del coche',icon:'mdi:tire',description:'Esquema del vehículo con neumáticos y aperturas.'},
   battery:{label:'Batería',icon:'mdi:battery-charging',description:'Nivel de carga, precalentamiento, modos y límites.'},
-  expenses:{label:'Gastos y ahorro',icon:'mdi:cash-multiple',description:'Costes, ahorros y fuentes de carga.'}
+  expenses:{label:'Gastos y ahorro',icon:'mdi:cash-multiple',description:'Costes, ahorros y fuentes de carga.'},
+  statistics:{label:'Estadísticas',icon:'mdi:chart-bar',description:'Histórico de distancia, carga y coste.'}
 };
 
 function cardSectionBlocks(selection,lang='es'){
@@ -2650,6 +2713,7 @@ function cardSectionBlocks(selection,lang='es'){
     diagram.title=translate(CARD_SECTIONS.map.label,lang);
     blocks.push(diagram);
   }
+  if(selection.includes('statistics'))blocks.push(translatedBlock('statistics',lang));
   if(selection.includes('expenses'))blocks.push(...templateBlocks('expenses',lang));
   return blocks;
 }
@@ -2810,7 +2874,7 @@ function tyreAdvice(block,states={},now=Date.now()){
  return {temperatureEntity,location,profile:options.profile==='full'?'full':'normal',recentTrip:trip.status==='fresh',heat:temperature!==null&&temperature>=30,temperature};
 }
 
-const styles = '.configurable-field{box-sizing:border-box;align-items:center;min-width:0;text-align:left}.configurable-field .field-content{flex:1;min-width:0;overflow-wrap:anywhere}.configurable-field .field-name{margin:0;font-size:11px}.configurable-field .field-value{font-size:18px;margin-top:4px}.configurable-field.size-small{font-size:12px;padding:7px 9px}.configurable-field.size-medium{padding:12px;min-height:70px;border-radius:12px}.configurable-field.size-large{padding:16px;min-height:100px;border-radius:14px}.configurable-field.size-large .field-value{font-size:28px}.configurable-field.size-large ha-icon{--mdc-icon-size:28px}.configurable-field.display-button{flex-direction:column;justify-content:center;text-align:center;min-height:80px;border-radius:12px}.configurable-field.style-outline,.visual-outline{border:1px solid var(--primary-color)!important;background:transparent!important}.configurable-field.style-accent,.visual-accent{color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 14%,var(--ha-card-background,var(--card-background-color)))!important;border:1px solid var(--primary-color)!important}.field-full{grid-column:1/-1}.field-track{height:8px;border-radius:6px;background:var(--divider-color);margin-top:10px;overflow:hidden}.field-fill{height:100%;background:var(--primary-color);border-radius:6px}.field-scale{font-size:10px;color:var(--secondary-text-color);margin-top:4px}.visual-medium{min-height:85px!important;font-size:15px!important;padding:14px!important}.visual-large{min-height:110px!important;font-size:18px!important;padding:18px!important}.visual-large span{font-size:15px!important}.visual-large ha-icon{--mdc-icon-size:30px}.top-metrics{padding-top:6px;padding-bottom:4px}.top-metrics strong{font-size:19px}.top-metrics span{font-size:11px}.top-metrics em{font-size:9px}.power-panel .time-value{font-size:19px;color:var(--primary-color)}.surplus-line{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}.surplus-line span{margin:0;font-size:12px}.surplus-line strong{font-size:21px;color:var(--primary-color)}.charge-limits{margin:4px 16px 12px;padding:14px;border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px)}.limit-row{display:block;margin-top:12px}.limit-heading,.limit-scale{display:flex;justify-content:space-between;align-items:center;gap:8px}.limit-heading span{margin:0;font-size:12px}.limit-heading strong{font-size:21px;color:var(--primary-color)}.limit-row input{display:block;width:100%;margin:12px 0 8px;accent-color:var(--primary-color);cursor:pointer;min-height:24px}.limit-row input:disabled{opacity:.5}.limit-feedback{font-size:11px;color:var(--secondary-text-color);margin-top:5px}.expense-prices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 16px 16px}.expense-prices button{border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color)}.expense-prices strong{font-size:20px;color:var(--primary-color)}.expense-prices em{font-size:9px}.expense-table{margin:0 16px 6px}.expense-periods,.expense-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}.expense-periods span{font-weight:600;margin:0 0 8px}.expense-group{border:1px solid var(--divider-color);border-left:4px solid var(--primary-color);border-radius:var(--ha-card-border-radius,12px);margin-bottom:10px;overflow:hidden}.expense-label{display:flex;align-items:center;gap:7px;padding:10px 10px 2px;font-size:13px;font-weight:600}.expense-label ha-icon{--mdc-icon-size:20px;color:var(--primary-color)}.expense-values button{text-align:center;padding:12px 3px}.expense-values strong{font-size:18px;overflow-wrap:anywhere}.expense-group.solar{border-left-color:var(--success-color,#4caf50)}.solar .expense-label ha-icon,.solar strong{color:var(--success-color,#4caf50)}.expense-group.diesel{border-left-color:var(--primary-color)}.diesel strong{color:var(--primary-color)}.charge-modes{padding:2px 16px 12px}.mode-title{font-size:14px;font-weight:600;margin-bottom:8px}.mode-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.mode-button{display:grid;grid-template-columns:24px 1fr;gap:3px 7px;align-items:center;border-radius:var(--ha-card-border-radius,12px);border:1px solid var(--divider-color);padding:9px;background:var(--secondary-background-color)}.mode-button ha-icon{grid-row:span 2;--mdc-icon-size:22px}.mode-button span{margin:0;font-size:12px;color:var(--primary-text-color)}.mode-button small{font-size:10px}.mode-active{border:2px solid var(--primary-color);background:color-mix(in srgb,var(--primary-color) 14%,var(--ha-card-background,var(--card-background-color)))}.mode-active ha-icon,.mode-active small{color:var(--primary-color);font-weight:600}.mode-state{margin-top:8px;font-size:12px;color:var(--secondary-text-color)}.mode-state b{color:var(--primary-color)}.amperage{text-align:right;font-size:12px;color:var(--secondary-text-color);margin-top:5px}.amperage b{color:var(--primary-color);font-size:19px}.charge-status{font-size:14px!important;font-weight:700;border:1px solid var(--primary-color);box-shadow:0 2px 5px var(--divider-color)}.numbers .time-value{font-size:19px}.action-zone{margin:0 16px 14px;padding-top:12px;border-top:1px solid var(--divider-color)}.action-title{font-size:14px;font-weight:600;margin-bottom:10px}.action-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.action-button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color);padding:12px 5px;min-height:90px}.action-button ha-icon{--mdc-icon-size:25px}.action-button span{font-size:11px;margin:0;color:var(--primary-text-color)}.action-button small{font-size:10px}.action-button.selected ha-icon,.action-button.selected small{color:var(--primary-color)}.action-button:disabled{opacity:.5;cursor:default}.action-feedback{font-size:11px;color:var(--secondary-text-color);margin-top:8px;line-height:1.5}.charged-today strong{color:var(--primary-color)}.vehicle-badges{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 16px 0;position:relative;z-index:5;min-height:30px}.vehicle-badge{display:inline-flex;align-items:center;gap:5px;background:var(--secondary-background-color);border-radius:16px;padding:6px 9px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.vehicle-badge ha-icon{--mdc-icon-size:17px;color:var(--primary-color)}.vehicle-badge.connected{color:var(--primary-color)}.vehicle{position:relative;margin:4px 12px 0;isolation:isolate}.vehicle img{display:block;width:100%;height:210px;object-fit:contain;position:relative;z-index:1}.charge-status{position:absolute;top:8px;right:8px;border-radius:16px;padding:6px 10px;background:var(--secondary-background-color);font-size:12px;z-index:4}.is-charging .charge-status{color:var(--primary-color)}.charge-cable{position:absolute;left:0;top:0;width:100%;height:210px;z-index:2;fill:var(--primary-color)}.charge-cable path{fill:none;stroke-width:4;stroke-linecap:round}.cable-base{stroke:var(--divider-color)}.cable-static .cable-flow{animation:none!important;stroke-dasharray:none!important}.cable-flow{stroke:var(--primary-color);stroke-dasharray:7 11;animation:energy-flow 1.2s linear infinite}.charge-glow{position:absolute;left:18%;right:10%;bottom:18%;height:12%;background:var(--primary-color);filter:blur(16px);opacity:.18;z-index:0;animation:charge-pulse 2.4s ease-in-out infinite}.power-panel{display:block;width:calc(100% - 32px);margin:4px 16px 8px;padding:12px 14px;border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color)}.charged-today{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--divider-color);margin-top:12px;padding-top:10px;gap:8px}.charged-today span{margin:0}.charged-today strong{font-size:22px}.power-heading,.power-labels{display:flex;align-items:center;justify-content:space-between;gap:8px}.power-heading span{margin:0}.power-heading strong{font-size:30px}.active .power-heading strong{color:var(--primary-color)}.power-track{height:9px;overflow:hidden;border-radius:8px;background:var(--divider-color);margin-top:10px}.power-fill{height:100%;border-radius:8px;background:var(--primary-color);position:relative;overflow:hidden}.active .power-fill:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent);animation:power-shimmer 1.8s linear infinite}.power-labels span{font-size:10px}.is-charging img{animation:car-light 2.4s ease-in-out infinite}@keyframes energy-flow{to{stroke-dashoffset:-36}}@keyframes charge-pulse{50%{opacity:.4;transform:scaleX(1.08)}}@keyframes power-shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}@keyframes car-light{50%{filter:drop-shadow(0 3px 6px color-mix(in srgb,var(--primary-color) 30%,transparent))}}@media(prefers-reduced-motion:reduce){*,*:after{animation:none!important}}:host{display:block;height:100%}ha-card{height:100%;box-sizing:border-box;color:var(--primary-text-color);overflow:hidden}header{font-size:16px;font-weight:600;padding:18px 18px 6px}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left;padding:10px;min-width:0}button:focus-visible,.tyre:focus-visible{outline:2px solid var(--primary-color)}strong{display:block;font-size:24px;font-weight:600}small{font-size:12px;font-weight:400;color:var(--secondary-text-color)}span{display:block;font-size:12px;color:var(--secondary-text-color);margin-top:6px}em{display:block;font-style:normal;font-size:10px;color:var(--secondary-text-color);margin-top:5px}.summary{display:flex;align-items:center;padding:6px 10px;gap:10px}.ringbutton{position:relative;width:116px;height:116px;flex-shrink:0;padding:0}.ringbutton svg{width:100%;height:100%;transform:rotate(-90deg)}circle{fill:none;stroke-width:7}.track{stroke:var(--divider-color)}.progress{stroke:var(--primary-color);stroke-linecap:round}.ringbutton b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:25px}.numbers{display:grid;flex:1}.numbers strong{font-size:22px}.metrics{display:grid;grid-template-columns:1fr 1fr;padding:4px 8px 12px;gap:8px}.metrics button{border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color)}footer{padding:8px 18px 16px;font-size:11px;color:var(--secondary-text-color);line-height:1.6}.car{display:block;width:100%;max-height:310px}.car text{text-anchor:middle;fill:var(--primary-text-color);font-family:inherit}.car .unit{fill:var(--secondary-text-color);font-size:11px}.car .date{fill:var(--secondary-text-color);font-size:9px}.car .pressure{font-size:23px;font-weight:600}.body{fill:var(--secondary-background-color);stroke:var(--divider-color);stroke-width:2}.glass{fill:var(--divider-color)}.wheel{fill:var(--primary-color)}.tyre{cursor:pointer}';
+const styles = '.configurable-field{box-sizing:border-box;align-items:center;min-width:0;text-align:left}.configurable-field .field-content{flex:1;min-width:0;overflow-wrap:anywhere}.configurable-field .field-name{margin:0;font-size:11px}.configurable-field .field-value{font-size:18px;margin-top:4px}.configurable-field.size-small{font-size:12px;padding:7px 9px}.configurable-field.size-medium{padding:12px;min-height:70px;border-radius:12px}.configurable-field.size-large{padding:16px;min-height:100px;border-radius:14px}.configurable-field.size-large .field-value{font-size:28px}.configurable-field.size-large ha-icon{--mdc-icon-size:28px}.configurable-field.display-button{flex-direction:column;justify-content:center;text-align:center;min-height:80px;border-radius:12px}.configurable-field.style-outline,.visual-outline{border:1px solid var(--primary-color)!important;background:transparent!important}.configurable-field.style-accent,.visual-accent{color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 14%,var(--ha-card-background,var(--card-background-color)))!important;border:1px solid var(--primary-color)!important}.field-full{grid-column:1/-1}.field-track{height:8px;border-radius:6px;background:var(--divider-color);margin-top:10px;overflow:hidden}.field-fill{height:100%;background:var(--primary-color);border-radius:6px}.field-scale{font-size:10px;color:var(--secondary-text-color);margin-top:4px}.visual-medium{min-height:85px!important;font-size:15px!important;padding:14px!important}.visual-large{min-height:110px!important;font-size:18px!important;padding:18px!important}.visual-large span{font-size:15px!important}.visual-large ha-icon{--mdc-icon-size:30px}.top-metrics{padding-top:6px;padding-bottom:4px}.top-metrics strong{font-size:19px}.top-metrics span{font-size:11px}.top-metrics em{font-size:9px}.power-panel .time-value{font-size:19px;color:var(--primary-color)}.surplus-line{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}.surplus-line span{margin:0;font-size:12px}.surplus-line strong{font-size:21px;color:var(--primary-color)}.charge-limits{margin:4px 16px 12px;padding:14px;border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px)}.limit-row{display:block;margin-top:12px}.limit-heading,.limit-scale{display:flex;justify-content:space-between;align-items:center;gap:8px}.limit-heading span{margin:0;font-size:12px}.limit-heading strong{font-size:21px;color:var(--primary-color)}.limit-row input{display:block;width:100%;margin:12px 0 8px;accent-color:var(--primary-color);cursor:pointer;min-height:24px}.limit-row input:disabled{opacity:.5}.limit-feedback{font-size:11px;color:var(--secondary-text-color);margin-top:5px}.expense-summary{width:calc(100% - 24px);margin:6px 12px;border-collapse:collapse;table-layout:fixed;font-size:13px}.expense-summary th,.expense-summary td{text-align:center;padding:0 2px;overflow-wrap:anywhere}.expense-summary thead th{padding:3px 2px;color:var(--secondary-text-color);font-size:11px;font-weight:500}.expense-summary thead td{width:31%}.expense-summary tbody tr{border-top:1px solid var(--divider-color)}.expense-summary tbody th{text-align:start;line-height:1.2}.expense-summary button{display:block;width:100%;min-height:36px;padding:4px 0;text-align:center;line-height:1.2}.expense-summary .solar strong{color:var(--success-color,#4caf50)}.expense-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 12px}.expense-prices button{min-width:0;padding:5px 6px;border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color)}.expense-prices strong{font-size:18px;color:var(--primary-color)}.expense-prices em{font-size:9px}.expense-table{margin:0 16px 6px}.expense-periods,.expense-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}.expense-periods span{font-weight:600;margin:0 0 8px}.expense-group{border:1px solid var(--divider-color);border-left:4px solid var(--primary-color);border-radius:var(--ha-card-border-radius,12px);margin:6px 12px;overflow:hidden}.expense-label{display:flex;align-items:center;gap:6px;padding:6px 8px 0;font-size:13px;font-weight:600}.expense-label ha-icon{--mdc-icon-size:20px;color:var(--primary-color)}.expense-values button{text-align:center;padding:6px 3px;min-height:36px}.expense-values strong{font-size:18px;overflow-wrap:anywhere}.expense-group.solar{border-left-color:var(--success-color,#4caf50)}.solar .expense-label ha-icon,.solar strong{color:var(--success-color,#4caf50)}.expense-group.diesel{border-left-color:var(--primary-color)}.diesel strong{color:var(--primary-color)}.charge-modes{padding:2px 16px 12px}.mode-title{font-size:14px;font-weight:600;margin-bottom:8px}.mode-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.mode-button{display:grid;grid-template-columns:24px 1fr;gap:3px 7px;align-items:center;border-radius:var(--ha-card-border-radius,12px);border:1px solid var(--divider-color);padding:9px;background:var(--secondary-background-color)}.mode-button ha-icon{grid-row:span 2;--mdc-icon-size:22px}.mode-button span{margin:0;font-size:12px;color:var(--primary-text-color)}.mode-button small{font-size:10px}.mode-active{border:2px solid var(--primary-color);background:color-mix(in srgb,var(--primary-color) 14%,var(--ha-card-background,var(--card-background-color)))}.mode-active ha-icon,.mode-active small{color:var(--primary-color);font-weight:600}.mode-state{margin-top:8px;font-size:12px;color:var(--secondary-text-color)}.mode-state b{color:var(--primary-color)}.amperage{text-align:right;font-size:12px;color:var(--secondary-text-color);margin-top:5px}.amperage b{color:var(--primary-color);font-size:19px}.charge-status{font-size:14px!important;font-weight:700;border:1px solid var(--primary-color);box-shadow:0 2px 5px var(--divider-color)}.numbers .time-value{font-size:19px}.action-zone{margin:0 16px 14px;padding-top:12px;border-top:1px solid var(--divider-color)}.action-title{font-size:14px;font-weight:600;margin-bottom:10px}.action-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.action-button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color);padding:12px 5px;min-height:90px}.action-button ha-icon{--mdc-icon-size:25px}.action-button span{font-size:11px;margin:0;color:var(--primary-text-color)}.action-button small{font-size:10px}.action-button.selected ha-icon,.action-button.selected small{color:var(--primary-color)}.action-button:disabled{opacity:.5;cursor:default}.action-feedback{font-size:11px;color:var(--secondary-text-color);margin-top:8px;line-height:1.5}.charged-today strong{color:var(--primary-color)}.vehicle-badges{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 16px 0;position:relative;z-index:5;min-height:30px}.vehicle-badge{display:inline-flex;align-items:center;gap:5px;background:var(--secondary-background-color);border-radius:16px;padding:6px 9px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.vehicle-badge ha-icon{--mdc-icon-size:17px;color:var(--primary-color)}.vehicle-badge.connected{color:var(--primary-color)}.vehicle{position:relative;margin:4px 12px 0;isolation:isolate}.vehicle img{display:block;width:100%;height:210px;object-fit:contain;position:relative;z-index:1}.charge-status{position:absolute;top:8px;right:8px;border-radius:16px;padding:6px 10px;background:var(--secondary-background-color);font-size:12px;z-index:4}.is-charging .charge-status{color:var(--primary-color)}.charge-cable{position:absolute;left:0;top:0;width:100%;height:210px;z-index:2;fill:var(--primary-color)}.charge-cable path{fill:none;stroke-width:4;stroke-linecap:round}.cable-base{stroke:var(--divider-color)}.cable-static .cable-flow{animation:none!important;stroke-dasharray:none!important}.cable-flow{stroke:var(--primary-color);stroke-dasharray:7 11;animation:energy-flow 1.2s linear infinite}.charge-glow{position:absolute;left:18%;right:10%;bottom:18%;height:12%;background:var(--primary-color);filter:blur(16px);opacity:.18;z-index:0;animation:charge-pulse 2.4s ease-in-out infinite}.power-panel{display:block;width:calc(100% - 32px);margin:4px 16px 8px;padding:12px 14px;border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color)}.charged-today{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--divider-color);margin-top:12px;padding-top:10px;gap:8px}.charged-today span{margin:0}.charged-today strong{font-size:22px}.power-heading,.power-labels{display:flex;align-items:center;justify-content:space-between;gap:8px}.power-heading span{margin:0}.power-heading strong{font-size:30px}.active .power-heading strong{color:var(--primary-color)}.power-track{height:9px;overflow:hidden;border-radius:8px;background:var(--divider-color);margin-top:10px}.power-fill{height:100%;border-radius:8px;background:var(--primary-color);position:relative;overflow:hidden}.active .power-fill:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent);animation:power-shimmer 1.8s linear infinite}.power-labels span{font-size:10px}.is-charging img{animation:car-light 2.4s ease-in-out infinite}@keyframes energy-flow{to{stroke-dashoffset:-36}}@keyframes charge-pulse{50%{opacity:.4;transform:scaleX(1.08)}}@keyframes power-shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}@keyframes car-light{50%{filter:drop-shadow(0 3px 6px color-mix(in srgb,var(--primary-color) 30%,transparent))}}@media(prefers-reduced-motion:reduce){*,*:after{animation:none!important}}:host{display:block;height:100%}ha-card{height:100%;box-sizing:border-box;color:var(--primary-text-color);overflow:hidden}header{font-size:16px;font-weight:600;padding:18px 18px 6px}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left;padding:10px;min-width:0}button:focus-visible,.tyre:focus-visible{outline:2px solid var(--primary-color)}strong{display:block;font-size:24px;font-weight:600}small{font-size:12px;font-weight:400;color:var(--secondary-text-color)}span{display:block;font-size:12px;color:var(--secondary-text-color);margin-top:6px}em{display:block;font-style:normal;font-size:10px;color:var(--secondary-text-color);margin-top:5px}.summary{display:flex;align-items:center;padding:6px 10px;gap:10px}.ringbutton{position:relative;width:116px;height:116px;flex-shrink:0;padding:0}.ringbutton svg{width:100%;height:100%;transform:rotate(-90deg)}circle{fill:none;stroke-width:7}.track{stroke:var(--divider-color)}.progress{stroke:var(--primary-color);stroke-linecap:round}.ringbutton b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:25px}.numbers{display:grid;flex:1}.numbers strong{font-size:22px}.metrics{display:grid;grid-template-columns:1fr 1fr;padding:4px 8px 12px;gap:8px}.metrics button{border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color)}footer{padding:8px 18px 16px;font-size:11px;color:var(--secondary-text-color);line-height:1.6}.car{display:block;width:100%;max-height:310px}.car text{text-anchor:middle;fill:var(--primary-text-color);font-family:inherit}.car .unit{fill:var(--secondary-text-color);font-size:11px}.car .date{fill:var(--secondary-text-color);font-size:9px}.car .pressure{font-size:23px;font-weight:600}.body{fill:var(--secondary-background-color);stroke:var(--divider-color);stroke-width:2}.glass{fill:var(--divider-color)}.wheel{fill:var(--primary-color)}.tyre{cursor:pointer}';
 
 const compactStyles = `
 .configurable-field.display-info.size-small{min-height:32px;padding:6px 9px;border-radius:16px}
@@ -3372,7 +3436,7 @@ class VEBuilderEditor extends HTMLElement {
       this.vehicleImageUpload(image,block);
       this.form(image,block,[bool('show_image'),text('image'),numeric('image_height',80,600,10)],patch=>{Object.assign(block,patch);this.emit();});
       const charge=this.panel(panel,block.id+'-charge','Estado y animación de carga');
-      this.form(charge,block,[entity('connector_entity','binary_sensor'),entity('charging_entity'),text('charging_value'),entity('power_entity','sensor'),bool('show_status'),bool('show_cable'),bool('animate')],patch=>{Object.assign(block,patch);this.emit();});
+      this.form(charge,block,[entity('connector_entity','binary_sensor'),entity('solar_savings_entity','sensor'),entity('charging_entity'),text('charging_value'),entity('power_entity','sensor'),bool('show_status'),bool('show_cable'),bool('animate')],patch=>{Object.assign(block,patch);this.emit();});
       const hint=document.createElement('p');hint.className='muted';hint.textContent=this.t('La manguera queda fija cuando el conector está conectado y no entra energía. La imagen permanece dentro de Home Assistant; usa una URL o una ruta /local/.');charge.append(hint);
       this.rainEditor(panel,block);
       this.statusEditor(panel,block);
@@ -3429,7 +3493,20 @@ class VEBuilderEditor extends HTMLElement {
       const gear=this.panel(panel,block.id+'-gear','Marcha');
       this.form(gear,block,[entity('gear_entity'),text('gear_name')],patch=>{Object.assign(block,patch);this.emit();});
 
+    }else if(block.type==='statistics'){
+      const form=this.form(panel,block.statistics??{},Object.keys(VEHICLE_STATISTICS).map(key=>entity(key,'sensor')),patch=>{
+        block.statistics={...block.statistics,...patch};
+        this.emit();
+      });
+      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]);
     }else if(block.type==='expenses'){
+      const charges=this.panel(panel,block.id+'-recent-charges','Cargas recientes');
+      const chargeLabels={connector_entity:'Manguera de carga',charged_entity:'Energía cargada',cost_entity:'Coste de carga',solar_savings_entity:'Ahorro solar'};
+      const chargeForm=this.form(charges,block.recent_charges??{},Object.keys(chargeLabels).map(key=>entity(key,key==='connector_entity'?'binary_sensor':'sensor')),patch=>{
+        block.recent_charges={...block.recent_charges,...patch};
+        this.emit();
+      });
+      chargeForm.computeLabel=field=>this.t(chargeLabels[field.name]);
       const sources=this.panel(panel,block.id+'-charging-sources','Fuentes de carga');
       const sourceLabels={total_entity:'Total (W o kWh)',vehicle_battery_entity:'Batería del vehículo',...Object.fromEntries(Object.entries(CHARGING_SOURCES).map(([key,[label]])=>[key,label]))};
       const sourceForm=this.form(sources,block.charging_sources??{},Object.keys(sourceLabels).map(key=>entity(key)),patch=>{
@@ -4099,7 +4176,17 @@ class VEBuilderCard extends HTMLElement {
   }
   expenses(block){
     const prices=`<div class="expense-prices">${(block.prices??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong><span>${escape(this.label(f.name)||this.t('Precio'))}</span>${f.show_date===false?'':`<em>${this.t('Lectura')}: ${escape(this.date(f.entity))}</em>`}</button>`).join('')}</div>`;
-    return this.chargingSources(block.charging_sources)+prices+(block.groups??[]).map(g=>`<div class="expense-group ${['solar','diesel'].includes(g.style)?g.style:'cost'}" style="margin:10px 16px"><div class="expense-label"><ha-icon icon="${escape(g.icon||'mdi:cash')}"></ha-icon>${escape(this.label(g.name)||'Grupo')}</div><div class="expense-values" style="grid-template-columns:repeat(${Math.max(1,Math.min(4,g.fields?.length??0))},minmax(0,1fr))">${(g.fields??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><span>${escape(this.label(f.name)||this.t('Importe'))}</span><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong></button>`).join('')}</div></div>`).join('');
+    const groups=block.groups??[];
+    const periods=groups[0]?.fields?.map(field=>this.label(field.name))??[];
+    const sharedPeriods=groups.length>1&&periods.length>0&&periods.length<=4&&periods.every(Boolean)
+      &&groups.every(group=>group.fields?.length===periods.length&&group.fields.every((field,index)=>this.label(field.name)===periods[index]));
+    const groupStyle=group=>['solar','diesel'].includes(group.style)?group.style:'cost';
+    const groupName=group=>this.label(group.name)||this.t('Grupo');
+    const compact=()=>`<table class="expense-summary"><thead><tr><td></td>${periods.map(period=>`<th scope="col">${escape(period)}</th>`).join('')}</tr></thead><tbody>
+      ${groups.map(group=>`<tr class="${groupStyle(group)}"><th scope="row">${escape(groupName(group))}</th>${group.fields.map(field=>`<td><button class="${this.severity(field)}" data-field="${escape(field.id)}"><strong>${escape(stateText(this.state[field.entity],field,this.lang))}</strong></button></td>`).join('')}</tr>`).join('')}
+    </tbody></table>`;
+    const breakdown=sharedPeriods?compact():groups.map(g=>`<div class="expense-group ${['solar','diesel'].includes(g.style)?g.style:'cost'}"><div class="expense-label"><ha-icon icon="${escape(g.icon||'mdi:cash')}"></ha-icon>${escape(this.label(g.name)||'Grupo')}</div><div class="expense-values" style="grid-template-columns:repeat(${Math.max(1,Math.min(4,g.fields?.length??0))},minmax(0,1fr))">${(g.fields??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><span>${escape(this.label(f.name)||this.t('Importe'))}</span><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong></button>`).join('')}</div></div>`).join('');
+    return this.chargingSources(block.charging_sources)+prices+breakdown+this.recentCharges(block);
   }
   controls(block,modes=block.type==='modes'){
     return `<div class="${modes?'mode-grid compact-modes':'action-grid compact-actions'}">${(block.fields??[]).map(f=>{
@@ -4122,10 +4209,260 @@ class VEBuilderCard extends HTMLElement {
   }
   limits(block){return `<div class="charge-limits">${(block.fields??[]).map(f=>{const state=this.state[f.entity],a=state?.attributes??{},value=number(state?.state),valid=!f.read_only&&value!==null&&number(a.min)!==null&&number(a.max)!==null&&a.max>a.min;return `<label class="limit-row ${this.severity(f)}"><div class="limit-heading"><span>${escape(this.label(f.name)||a.friendly_name||this.t('Límite'))}</span><strong data-limit-label="${escape(f.id)}">${escape(stateText(state,f,this.lang))}</strong></div><input type="range" data-limit="${escape(f.id)}" aria-label="${escape(this.label(f.name)||this.t('Límite'))}" min="${escape(a.min??0)}" max="${escape(a.max??100)}" step="${escape(a.step??1)}" value="${escape(value??0)}" ${!valid?'disabled':''}/></label>`;}).join('')}</div>`;}
   allFields(){return (this.config.blocks??[]).flatMap(b=>[...(b.fields??[]),...(b.prices??[]),...(b.groups??[]).flatMap(g=>g.fields??[]),...(isBatteryBlock(b)?[batteryVehicleLimitField(b)].filter(Boolean):[])]);}
+  statisticsRange(blockId){
+    const timeZone=this._hass.config?.time_zone||Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const date=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+    const dayMs=86400000,today=Date.parse(date.format(new Date())+'T00:00:00Z');
+    const period=this._statisticsPeriods?.get(blockId)??7;
+    const custom=period==='custom'?this._statisticsRanges?.get(blockId):undefined;
+    const iso=value=>new Date(value).toISOString().slice(0,10);
+    const defaultFrom=iso(today-(period==='custom'?30:period)*dayMs);
+    const includeToday=this._statisticsIncludeToday?.has(blockId)??false;
+    const todayDate=iso(today),latest=includeToday?todayDate:iso(today-dayMs);
+    const to=custom?.to&&custom.to<latest?custom.to:latest;
+    const from=custom?.from? (custom.from>to?to:custom.from):defaultFrom;
+    const start=Date.parse(from+'T00:00:00Z'),end=Date.parse(to+'T00:00:00Z');
+    return {date,timeZone,period,from,to,start,end,dayMs,latest,includeToday,partialDay:to===todayDate?todayDate:undefined};
+  }
+  syncVehicleStatistics(){
+    const blocks=this.config.blocks.filter(block=>block.type==='statistics');
+    if(!blocks.length||typeof this._hass.callWS!=='function')return;
+    this._vehicleStatistics??=new Map();
+    const cache=this._vehicleStatistics;
+    for(const block of blocks){
+      const ids=[...new Set(Object.keys(VEHICLE_STATISTICS).map(key=>block.statistics?.[key]).filter(Boolean))];
+      if(!ids.length){cache.delete(block.id);continue;}
+      const {date,timeZone,from,to,start,end,dayMs}=this.statisticsRange(block.id);
+      const key=JSON.stringify([timeZone,from,to,ids]);
+      const old=cache.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const dates=Array.from({length:(end-start)/dayMs+1},(_,index)=>new Date(start+index*dayMs).toISOString().slice(0,10));
+      const entry={key,dates,loading:true};
+      cache.set(block.id,entry);
+      this._dirty=true;
+      const finish=(data,error=false)=>{
+        if(cache.get(block.id)!==entry)return;
+        Object.assign(entry,{data,error,loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      };
+      this._hass.callWS({
+        type:'recorder/statistics_during_period',statistic_ids:ids,period:'day',types:['change'],
+        start_time:new Date(start-dayMs).toISOString(),end_time:new Date(Math.min(Date.now(),end+2*dayMs)).toISOString(),
+      }).then(result=>finish(Object.fromEntries(ids.map(id=>[id,new Map(
+        (result[id]??[]).filter(row=>Number.isFinite(row.change)).map(row=>[date.format(new Date(row.start)),row.change])
+      )])))).catch(()=>finish({},true));
+    }
+  }
+  syncRecentCharges(){
+    if(typeof this._hass.callWS!=='function')return;
+    const blocks=this.config.blocks.filter(block=>block.type==='expenses');
+    this._recentCharges??=new Map();
+    for(const block of blocks){
+      const {connector_entity:connector,charged_entity:energy,cost_entity:cost,solar_savings_entity:savings}=block.recent_charges??{};
+      if(!connector){this._recentCharges.delete(block.id);continue;}
+      const counters={energy,cost,savings};
+      const ids=[...new Set([connector,...Object.values(counters)].filter(Boolean))];
+      const range=this._recentChargeRanges?.get(block.id);
+      const timeZone=this._hass.config?.time_zone;
+      const key=JSON.stringify([connector,counters,range,timeZone]),old=this._recentCharges.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const entry={key,loading:true};
+      this._recentCharges.set(block.id,entry);
+      this._dirty=true;
+      const now=Date.now(),dayMs=86400000;
+      const startTime=range?Date.parse(range.from+'T00:00:00Z')-dayMs:now-10*dayMs;
+      const endTime=range?Math.min(now,Date.parse(range.to+'T00:00:00Z')+8*dayMs):now;
+      const localDay=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+      this._hass.callWS({
+        type:'history/history_during_period',
+        start_time:new Date(startTime).toISOString(),end_time:new Date(endTime).toISOString(),
+        entity_ids:ids,minimal_response:true,no_attributes:true,
+        significant_changes_only:false,
+      }).then(history=>{
+        const readings=id=>(history[id]??[]).map(row=>{
+          const timestamp=row.lu??row.last_updated;
+          return {state:row.s??row.state,time:typeof timestamp==='number'?timestamp*1000:Date.parse(timestamp)};
+        }).filter(row=>Number.isFinite(row.time)).sort((a,b)=>a.time-b.time);
+        const counterReader=id=>{
+          const rows=readings(id).filter(row=>row.state?.trim()&&Number.isFinite(Number(row.state)));
+          let index=0,previous;
+          return time=>{
+            let total=0,known=previous!==undefined;
+            while(index<rows.length&&rows[index].time<=time){
+              const value=Number(rows[index++].state);
+              if(previous!==undefined){
+                known=true;
+                total+=value>=previous?value-previous:Math.max(0,value);
+              }
+              previous=value;
+            }
+            return known?total:undefined;
+          };
+        };
+        const meters=Object.entries(counters).filter(([,id])=>id).map(([name,id])=>[name,counterReader(id)]);
+        const totalsAt=time=>Object.fromEntries(meters.map(([name,read])=>[name,read(time)]));
+        const sessions=[];
+        let start=null,previous;
+        for(const {state,time} of readings(connector)){
+          if(state==='on'&&previous==='off'){start=time;totalsAt(time);}
+          if(state==='off'&&start!==null){
+            sessions.push({start,end:time,...totalsAt(time)});
+            start=null;
+          }
+          if(state==='on'||state==='off')previous=state;
+        }
+        entry.sessions=sessions.filter(({start})=>{
+          if(!range)return true;
+          const day=localDay.format(start);
+          return day>=range.from&&day<=range.to;
+        }).reverse();
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._recentCharges.get(block.id)!==entry)return;
+        Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
+  recentCharges(block){
+    if(!block.recent_charges?.connector_entity)return '';
+    const entry=this._recentCharges?.get(block.id);
+    const timeZone=this._hass.config?.time_zone;
+    const date=new Intl.DateTimeFormat(this.lang,{timeZone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    const unit=this.state[block.recent_charges.charged_entity]?.attributes?.unit_of_measurement??'';
+    const id=escape(block.id);
+    const limit=this._recentChargeLimits?.get(block.id)??5;
+    const range=this._recentChargeRanges?.get(block.id);
+    const draft=this._recentChargeDrafts?.get(block.id)??range;
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const rows=entry?.sessions?.slice(0,limit).map(session=>{
+      const minutes=Math.round((session.end-session.start)/60000);
+      const duration=[minutes>=60?Math.floor(minutes/60)+' h':'',minutes%60+' min'].filter(Boolean).join(' ');
+      const energy=Number.isFinite(session.energy)?[format(session.energy,2,this.lang),unit].filter(Boolean).join(' '):'';
+      const showAmount=(value,id,label,className)=>{
+        const unit=this.state[id]?.attributes?.unit_of_measurement??'';
+        return `<small class="${className}">${escape(this.t(label)+' · '+[format(value,2,this.lang),unit].filter(Boolean).join(' '))}</small>`;
+      };
+      const savings=session.savings>0?showAmount(session.savings,block.recent_charges.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
+      const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.recent_charges.cost_entity,'Coste de carga','ve-charge-cost'):'';
+      return `<li><div><b>${escape(date.format(session.start))}</b><small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
+    }).join('');
+    const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
+    return `<style>
+      .ve-recent-charges{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
+      .ve-recent-amount{text-align:end}
+      .ve-charge-options{margin:2px 0}
+      .ve-charge-options summary{min-height:28px;line-height:28px;cursor:pointer;font-size:.85em;color:var(--secondary-text-color)}
+      .ve-charge-controls{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:end;margin:4px 0}
+      .ve-charge-controls label{font-size:.85em;color:var(--secondary-text-color);display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+      .ve-charge-controls input,.ve-charge-controls select,.ve-charge-controls button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:6px;padding:4px}
+      .ve-recent-charges .ve-charge-cost{color:var(--error-color,#db4437)}
+      .ve-recent-charges .ve-charge-savings{color:var(--success-color,#43a047)}
+      .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
+      .ve-recent-charges h3{font-size:1em}
+      .ve-recent-charges li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--divider-color)}
+      .ve-recent-charges li:last-child{border-bottom:0;padding-bottom:0}
+      .ve-recent-charges small{display:block;color:var(--secondary-text-color);margin-top:1px;line-height:1.25}
+    </style><section class="ve-recent-charges"><h3>${escape(this.t('Cargas recientes'))}</h3>
+      <details class="ve-charge-options" data-charge-options="${id}" ${this._chargeOptionsOpen?.has(block.id)?'open':''}>
+      <summary>${escape(this.t('Periodo de carga'))} · ${limit}</summary>
+      <div class="ve-charge-controls">
+        <label>${escape(this.t('Sesiones a mostrar'))} <select data-charge-limit="${id}">${[5,10,20].map(value=>`<option value="${value}" ${value===limit?'selected':''}>${value}</option>`).join('')}</select></label>
+        <label>${escape(this.t('Periodo de carga'))} <select data-charge-period="${id}"><option value="recent">${escape(this.t('Recientes'))}</option><option value="custom" ${this._recentChargeCustom?.has(block.id)?'selected':''}>${escape(this.t('Personalizado'))}</option></select></label>
+      </div>
+      ${this._recentChargeCustom?.has(block.id)?`<form class="ve-charge-controls" data-charge-range="${id}">
+        <label>${escape(this.t('Desde'))}<input required type="date" name="from" max="${today}" value="${escape(draft?.from??today)}"></label>
+        <label>${escape(this.t('Hasta'))}<input required type="date" name="to" max="${today}" value="${escape(draft?.to??today)}"></label>
+        <button type="submit">${escape(this.t('Aplicar'))}</button>
+      </form>`:''}
+      </details>
+      ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(this.t(message))}</small>`}</section>`;
+  }
+  vehicleStatistics(block){
+    const settings=block.statistics??{};
+    const metrics=Object.entries(VEHICLE_STATISTICS).filter(([key])=>settings[key]);
+    if(!metrics.length)return `<p class="empty">${escape(this.t('Configura los sensores de estadísticas.'))}</p>`;
+    const entry=this._vehicleStatistics?.get(block.id);
+    const {period,from,to,latest,includeToday,partialDay}=this.statisticsRange(block.id);
+    const draft=this._statisticsDrafts?.get(block.id)??{from,to};
+    const control=`<label style="display:block;padding:0 12px 8px">${escape(this.t('Días completos'))} <select data-statistics-period="${escape(block.id)}">${[7,30,90,'custom'].map(value=>`<option value="${value}" ${period===value?'selected':''}>${value==='custom'?escape(this.t('Personalizado')):value}</option>`).join('')}</select></label>
+      <label style="display:block;padding:0 12px 8px"><input type="checkbox" data-statistics-today="${escape(block.id)}" ${includeToday?'checked':''}> ${escape(this.t('Incluir hoy'))}</label>
+      ${period==='custom'?`<form data-statistics-range="${escape(block.id)}" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;padding:0 12px 8px">
+        <label>${escape(this.t('Desde'))}<input style="display:block" required name="from" type="date" max="${latest}" value="${escape(draft.from)}"></label>
+        <label>${escape(this.t('Hasta'))}<input style="display:block" required name="to" type="date" max="${latest}" value="${escape(draft.to)}"></label>
+        <button type="submit">${escape(this.t('Aplicar'))}</button></form>`:''}`;
+    if(!entry||entry.loading||entry.error)return control+`<p class="empty" role="status">${escape(this.t(entry?.loading?'Cargando estadísticas…':'Estadísticas no disponibles.'))}</p>`;
+    const selection=this._statisticsSelection?.get(block.id);
+    const selected=metrics.some(([key])=>key===selection?.metric)?selection.metric:metrics[0][0];
+    const dateFormat=new Intl.DateTimeFormat(this.lang,{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+    const date=day=>dateFormat.format(new Date(day+'T00:00:00Z'));
+    const items=metrics.map(([key,label])=>{
+      const id=settings[key],unit=this.state[id]?.attributes?.unit_of_measurement??'';
+      const readings=entry.dates.map(day=>entry.data[id]?.get(day)),valid=readings.filter(Number.isFinite);
+      const display=value=>Number.isFinite(value)?[format(value,key==='distance_entity'?0:2,this.lang),unit].filter(Boolean).join(' '):this.t('Sin datos');
+      return {key,label,readings,valid,display,total:valid.length?valid.reduce((sum,value)=>sum+value,0):null};
+    });
+    const item=items.find(metric=>metric.key===selected);
+    const completeDays=entry.dates.length-(partialDay?1:0);
+    const groupSize=Math.max(1,Math.ceil(completeDays/(partialDay?29:30)));
+    const axisDate=new Intl.DateTimeFormat(this.lang,{timeZone:'UTC',day:'numeric',month:'short'});
+    const axis=[entry.dates[0],entry.dates[Math.floor((entry.dates.length-1)/2)],entry.dates.at(-1)];
+    const coverage=(count,total)=>this.t('{count} de {total} días con datos').replace('{count}',count).replace('{total}',total);
+    const groups=[];
+    for(let index=0;index<entry.dates.length;){
+      const end=index===completeDays?index+1:Math.min(index+groupSize,completeDays);
+      const values=item.readings.slice(index,end).filter(Number.isFinite);
+      groups.push({first:entry.dates[index],last:entry.dates[end-1],count:values.length,days:end-index,value:values.length?values.reduce((sum,value)=>sum+value,0):null});
+      index=end;
+    }
+    const values=groups.map(group=>group.value).filter(Number.isFinite);
+    const minimum=Math.min(0,...values),maximum=Math.max(0,...values),scale=maximum-minimum||1;
+    const dayText=index=>{
+      const {first,last,value,count,days}=groups[index];
+      const label=first===last?date(first):date(first)+' – '+date(last);
+      return [label,first===partialDay?this.t('Hoy (parcial)'):'',item.display(value),days>1&&count<days?coverage(count,days):''].filter(Boolean).join(' · ');
+    };
+    const blockKey=escape(block.id);
+    const summary=items.map(metric=>`<button type="button" class="ve-stat-total" data-statistics-metric="${blockKey}" value="${escape(metric.key)}" aria-pressed="${metric.key===selected}"><span>${escape(this.t(metric.label))}</span><b>${escape(metric.display(metric.total))}</b></button>`).join('');
+    const bars=groups.map(({first,value},index)=>{
+      const valid=Number.isFinite(value);
+      const bottom=(Math.min(0,valid?value:0)-minimum)/scale*100;
+      const height=valid?Math.max(2,Math.abs(value)/scale*100):2;
+      return `<button type="button" class="ve-stat-bar${!valid?' ve-stat-gap':value===0?' ve-stat-zero':''}${first===partialDay?' ve-stat-partial':''}" data-statistics-day="${blockKey}" value="${index}" aria-pressed="${selection?.day===index}" aria-label="${escape(dayText(index))}" title="${escape(dayText(index))}"><span style="bottom:${bottom}%;height:${height}%"></span></button>`;
+    }).join('');
+    return control+`<style>
+      .ve-stats{padding:0 12px 12px}
+      .ve-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:9px 0 12px}
+      .ve-stat-total{min-width:0;padding:9px;text-align:start;border:1px solid var(--divider-color);border-radius:10px;background:transparent;color:var(--primary-text-color);font:inherit;cursor:pointer;overflow-wrap:anywhere}
+      .ve-stat-total[aria-pressed=true]{border-color:var(--primary-color)}
+      .ve-stat-total span,.ve-stat-total b{display:block;line-height:1.35}
+      .ve-stat-total span,.ve-stat-range{color:var(--secondary-text-color);font-size:.85em}
+      .ve-stat-total b{margin-top:4px;font-size:1.25em;font-variant-numeric:tabular-nums}
+      .ve-stat-chart{display:grid;height:66px;gap:1px;margin:4px 0}
+      .ve-stat-bar{border:0;background:transparent;position:relative;padding:0;min-width:0;cursor:pointer}
+      .ve-stat-bar[aria-pressed=true]{outline:1px solid var(--primary-text-color);outline-offset:-1px}
+      .ve-stat-meta,.ve-stat-axis{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px}
+      .ve-stat-meta{flex-wrap:wrap}
+      .ve-stat-bar span{position:absolute;inset-inline:1px;border-radius:2px;pointer-events:none;background:var(--primary-color)}
+      .ve-stat-partial{border-inline:1px dashed var(--secondary-text-color)}
+      .ve-stat-zero span{min-height:2px}
+      .ve-stat-gap span{height:0!important;border-top:1px dashed var(--secondary-text-color);border-radius:0;background:none;opacity:.65}
+    </style>
+    <div class="ve-stats">
+      <div class="ve-stat-meta"><small class="ve-stat-range">${escape(date(entry.dates[0])+' – '+date(entry.dates.at(-1)))}</small><small class="ve-stat-range">${escape(coverage(item.valid.length,entry.dates.length))}</small></div>
+      <div class="ve-stat-grid">${summary}</div>
+      ${item.valid.length?`<div class="ve-stat-chart" role="group" aria-label="${escape(this.t(item.label))}" style="grid-template-columns:repeat(${groups.length},minmax(0,1fr))">${bars}</div>
+      <div class="ve-stat-axis ve-stat-range" aria-hidden="true">${axis.map((day,index)=>`<span>${axis.indexOf(day)===index?escape(axisDate.format(new Date(day+'T00:00:00Z'))):''}</span>`).join('')}</div>
+      <small class="ve-stat-range" role="status">${groups[selection?.day]?escape(dayText(selection.day)):partialDay?escape(this.t('Hoy (parcial)')):''}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
+    </div>`;
+  }
   render(){
     if(!this._hass||!this.config)return;
     // HA state objects are immutable: compare only entities used by this card.
     if(this._editingSlider||this._batteryConfirm)return;
+    this.syncVehicleStatistics();
+    this.syncRecentCharges();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
     const unchanged=!this._dirty&&this._renderLanguage===this.lang&&this._renderUser===this._hass.user&&this._renderStates?.length===states.length&&states.every((state,i)=>state===this._renderStates[i]);
@@ -4149,7 +4486,7 @@ class VEBuilderCard extends HTMLElement {
     const renderSection=block=>{
       if(block.type==='actions'&&!block.fields?.some(field=>field.entity))return '';
       if(block.type==='map'&&!block.entity)return '';
-      let content='';if(sources.has(block)){content=renderBattery(this,block,sources.get(block),renderSection);}else switch(block.type){case'start':content=this.start(block);break;case'fields':content=this.fields(block.fields);break;case'power':content=this.power(block);break;case'modes':case'actions':content=this.controls(block);break;case'limits':content=this.limits(block);break;case'tyres':content=this.tyres(block);break;case'expenses':content=this.expenses(block);break;case'map':content=`<div data-map="${escape(block.id)}"></div>`;break;default:content=`<p class="empty">${this.t('Bloque no compatible.')}</p>`;}
+      let content='';if(sources.has(block)){content=renderBattery(this,block,sources.get(block),renderSection);}else switch(block.type){case'start':content=this.start(block);break;case'fields':content=this.fields(block.fields);break;case'power':content=this.power(block);break;case'modes':case'actions':content=this.controls(block);break;case'limits':content=this.limits(block);break;case'tyres':content=this.tyres(block);break;case'expenses':content=this.expenses(block);break;case'statistics':content=this.vehicleStatistics(block);break;case'map':content=`<div data-map="${escape(block.id)}"></div>`;break;default:content=`<p class="empty">${this.t('Bloque no compatible.')}</p>`;}
       const title=sources.has(block)&&(!block.title||block.type==='modes'&&standardLabel(block.title,'es')==='Modos de carga')?this.t('Batería'):this.label(block.title);
       const freshness=this.blockFreshness(block);return `<section class="${freshness.status==='stale'?'data-stale':''}" data-block="${escape(block.id)}">${title?`<header>${escape(title)}</header>`:''}${this.freshnessBadge(block,freshness)}${content}${this.label(block.note)?`<footer>${escape(this.label(block.note))}</footer>`:''}</section>`;};
     const body=blocks.filter(block=>!embedded.has(block)).map(renderSection).join('');
@@ -4180,6 +4517,95 @@ class VEBuilderCard extends HTMLElement {
       catch{this.feedback=this.t('No se pudo enviar la orden.');this._dirty=true;this.render();}
       finally{this._cabinActionPending=false;}
     }));
+    this.shadowRoot.querySelectorAll('[data-charge-options]').forEach(details=>details.addEventListener('toggle',()=>{
+      this._chargeOptionsOpen??=new Set();
+      if(details.open)this._chargeOptionsOpen.add(details.dataset.chargeOptions);
+      else this._chargeOptionsOpen.delete(details.dataset.chargeOptions);
+    }));
+    this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
+      this._recentChargeLimits??=new Map();
+      this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));
+      this._dirty=true;
+      this.render();
+    }));
+    this.shadowRoot.querySelectorAll('[data-charge-period]').forEach(select=>select.addEventListener('change',()=>{
+      const id=select.dataset.chargePeriod;
+      this._recentChargeCustom??=new Set();
+      if(select.value==='custom')this._recentChargeCustom.add(id);
+      else {
+        this._recentChargeCustom.delete(id);
+        this._recentChargeRanges?.delete(id);
+      }
+      this._dirty=true;
+      this.render();
+    }));
+    this.shadowRoot.querySelectorAll('[data-charge-range]').forEach(form=>{
+      const id=form.dataset.chargeRange,from=form.elements.namedItem('from'),to=form.elements.namedItem('to');
+      to.min=from.value;
+      form.addEventListener('input',()=>{
+        this._recentChargeDrafts??=new Map();
+        this._recentChargeDrafts.set(id,{from:from.value,to:to.value});
+        to.min=from.value;
+      });
+      form.addEventListener('submit',event=>{
+        event.preventDefault();
+        if(!form.reportValidity()||to.value<from.value)return;
+        this._recentChargeRanges??=new Map();
+        this._recentChargeRanges.set(id,{from:from.value,to:to.value});
+        this._dirty=true;
+        this.render();
+      });
+    });
+    this.shadowRoot.querySelectorAll('[data-statistics-today]').forEach(input=>input.addEventListener('change',()=>{
+      const id=input.dataset.statisticsToday;
+      this._statisticsIncludeToday??=new Set();
+      if(input.checked)this._statisticsIncludeToday.add(id);
+      else this._statisticsIncludeToday.delete(id);
+      this._statisticsDrafts?.delete(id);
+      const selection=this._statisticsSelection?.get(id);
+      if(selection)delete selection.day;
+      this._dirty=true;
+      this.render();
+    }));
+    this.shadowRoot.querySelectorAll('[data-statistics-period]').forEach(select=>select.addEventListener('change',()=>{
+      this._statisticsPeriods??=new Map();
+      this._statisticsPeriods.set(select.dataset.statisticsPeriod,select.value==='custom'?'custom':Number(select.value));
+      const selection=this._statisticsSelection?.get(select.dataset.statisticsPeriod);
+      if(selection)delete selection.day;
+      this._dirty=true;
+      this.render();
+    }));
+    this.shadowRoot.querySelectorAll('[data-statistics-range]').forEach(form=>{
+      const id=form.dataset.statisticsRange,from=form.elements.namedItem('from'),to=form.elements.namedItem('to');
+      form.addEventListener('input',()=>{
+        this._statisticsDrafts??=new Map();
+        this._statisticsDrafts.set(id,{from:from.value,to:to.value});
+        to.min=from.value;
+      });
+      to.min=from.value;
+      form.addEventListener('submit',event=>{
+        event.preventDefault();
+        if(!form.reportValidity()||to.value<from.value)return;
+        this._statisticsRanges??=new Map();
+        this._statisticsRanges.set(id,{from:from.value,to:to.value});
+        const selection=this._statisticsSelection?.get(id);
+        if(selection)delete selection.day;
+        this._dirty=true;
+        this.render();
+      });
+    });
+    for(const kind of ['metric','day']){
+      const attribute='data-statistics-'+kind;
+      this.shadowRoot.querySelectorAll('['+attribute+']').forEach(button=>button.addEventListener('click',event=>{
+        const blockId=button.getAttribute(attribute),value=button.value;
+        this._statisticsSelection??=new Map();
+        const selection=this._statisticsSelection.get(blockId)??{};
+        this._statisticsSelection.set(blockId,kind==='metric'?{metric:value}:{...selection,day:Number(value)});
+        this._dirty=true;
+        this.render();
+        if(event.detail===0)[...this.shadowRoot.querySelectorAll('['+attribute+']')].find(item=>item.getAttribute(attribute)===blockId&&item.value===value)?.focus();
+      }));
+    }
     this.shadowRoot.querySelectorAll('[data-cabin-action]').forEach(el=>{
       const target=el.dataset.cabinTarget;
       let timer,pointer,longPress=false;

@@ -8,15 +8,26 @@
 
 Create your own vehicle dashboard in Home Assistant. Combine vehicle information, charging controls, location, costs and a vehicle diagram using a visual editor. Works with the entities provided by your integrations; no manufacturer account is required by this card.
 
+## New Statistics card in 1.11.0
+
+- **The new Statistics card** can be added on its own or combined with other sections. It charts distance driven, energy charged, solar charging, and charging cost. Choose 7, 30, or 90 complete days, or a custom date range. **Include today** adds today's available readings as a separate partial bar. The chart shows data coverage and distinguishes recorded zeroes from gaps.
+- **Costs and savings** groups matching periods in a compact table. **Recent charges** lists completed plug-in sessions, including charging pauses, with grid cost in red and solar savings in green. The five latest sessions are shown by default. Choose 5, 10, or 20 and filter by session start date.
+
+To configure **Statistics**, select the section in the visual editor and assign the cumulative entities you want to chart. The chart uses Home Assistant Recorder statistics. To show **Recent charges**, configure the connector binary sensor and the available energy, cost, and solar savings counters under **Costs and savings**. The session list depends on the state history retained by Recorder.
+
+<img src="assets/screenshots/statistics-111-en.webp" alt="New Statistics card in Home Assistant" width="420">
+
+<img src="assets/screenshots/recent-charges-111-en.webp" alt="Recent charges with grid cost and solar savings by session" width="360">
+
 ## New in 1.10.1 · Vehicle map and cabin controls
 
 The vehicle map uses a photographic view. It shows doors, windows, bonnet, boot, tyre pressures and gear when their entities are configured. Openings are highlighted individually. The charging-port indicator is read-only.
 
 Configure the cabin temperature, heating, cooling, front and rear defrost, steering-wheel heating and seat heating or ventilation through the visual editor. Available controls and levels depend on your Home Assistant entities. **Turn everything off** switches off the configured cabin controls.
 
-## Four cards, together or separately
+## Five cards, together or separately
 
-VE Builder Card offers four types of card:
+VE Builder Card offers five types of card:
 
 | Card | What it shows |
 | --- | --- |
@@ -24,6 +35,7 @@ VE Builder Card offers four types of card:
 | **Car map** | Vehicle diagram with tyre pressure and openings. |
 | **Battery** | Charge level, range, power, preheating, charging modes and limits. |
 | **Costs and savings** | Charging sources, costs and savings. |
+| **Statistics** | Historical distance, charging energy, solar charging and costs. |
 
 In Home Assistant, choose **Add card → VE Builder Card → Card sections**. To combine sections, select two or more and click **Add selected sections** once. For separate cards, add a new VE Builder Card for each one and select a single section. You can mix both approaches on the same dashboard.
 
@@ -35,7 +47,7 @@ The **Charging sources** panel supports both live charging power (W/kW) and toda
 
 In daily-energy mode, the **total charged appears above a full-width stacked bar** split by colour into solar and grid contributions, followed by a compact legend with kWh and percentages. Unknown source energy is left unfilled; small rounding discrepancies are normalised when all sources are known. The bar segments now fill the track vertically without the inherited spacing gap. Power mode retains its animated charging bars. Existing cards remain compatible and are not rewritten automatically.
 
-For a worked example, see [the Spanish configuration guide](README.es.md). The final appearance was confirmed in Home Assistant on beta.5 before this stable release.
+For a worked example, see [the Spanish configuration guide](README.es.md).
 
 ### Battery
 

@@ -8,15 +8,26 @@
 
 Crea tu propio panel del vehículo en Home Assistant. Combina información del coche, controles de carga, ubicación, gastos y un esquema del vehículo desde un editor visual. Utiliza las entidades que ofrecen tus integraciones; la tarjeta no requiere una cuenta del fabricante.
 
+## Nueva tarjeta de Estadísticas en la 1.11.0
+
+- **La nueva tarjeta de Estadísticas** se puede añadir por separado o combinar con otros apartados. Muestra distancia recorrida, energía cargada, carga solar y coste. Elige 7, 30 o 90 días completos, o un intervalo personalizado. **Incluir hoy** añade las lecturas disponibles del día en una barra parcial. El gráfico indica la cobertura y distingue los ceros registrados de los huecos.
+- **Gastos y ahorro** reúne los periodos comunes en una tabla compacta. **Cargas recientes** agrupa cada sesión desde que se conecta la manguera hasta que se desconecta, incluidas las pausas. Muestra el coste de red en rojo y el ahorro solar en verde. Puedes ver 5, 10 o 20 sesiones y filtrar por fecha de inicio. Por defecto aparecen las últimas cinco.
+
+Para configurar **Estadísticas**, añade el apartado desde el editor visual y selecciona los sensores acumulados que quieras representar. El gráfico usa las estadísticas de Recorder de Home Assistant. Para mostrar **Cargas recientes**, configura el sensor binario del conector y los contadores de energía, coste y ahorro solar disponibles en **Gastos y ahorro**. La lista se basa en el historial que conserva Recorder.
+
+<img src="assets/screenshots/statistics-111-es.webp" alt="Nueva tarjeta de Estadísticas en Home Assistant" width="420">
+
+<img src="assets/screenshots/recent-charges-111-es.webp" alt="Cargas recientes con coste de red y ahorro solar por sesión" width="360">
+
 ## Novedades de la 1.10.1 · Mapa y climatización
 
 El mapa utiliza una vista fotográfica. Muestra puertas, ventanillas, capó, maletero, presiones y marcha cuando se configuran sus entidades. Cada apertura se resalta por separado. El indicador de la toma de carga es informativo.
 
 Desde el editor puedes configurar la temperatura del habitáculo, la calefacción, la refrigeración, el desempañado delantero y trasero, el volante calefactable y la calefacción o ventilación de los asientos. Los controles y niveles disponibles dependen de tus entidades de Home Assistant. **Apagar todo** desactiva los controles configurados del habitáculo.
 
-## Cuatro tarjetas, juntas o por separado
+## Cinco tarjetas, juntas o por separado
 
-VE Builder Card ofrece cuatro tipos de tarjeta:
+VE Builder Card ofrece cinco tipos de tarjeta:
 
 | Tarjeta | Qué muestra |
 | --- | --- |
@@ -24,6 +35,7 @@ VE Builder Card ofrece cuatro tipos de tarjeta:
 | **Mapa del coche** | Esquema del vehículo con la presión de los neumáticos y las aperturas. |
 | **Batería** | Nivel de carga, autonomía, potencia, precalentamiento, modos y límites de carga. |
 | **Gastos y ahorro** | Fuentes de carga, gastos y ahorro. |
+| **Estadísticas** | Histórico de distancia, energía cargada, carga solar y coste. |
 
 En Home Assistant, ve a **Añadir tarjeta → VE Builder Card → Apartados de la tarjeta**. Para combinar apartados, marca dos o más y pulsa **Añadir apartados seleccionados** una vez. Para tener tarjetas separadas, añade una VE Builder Card nueva por cada una y marca un solo apartado. Puedes combinar ambos formatos en el mismo panel.
 
