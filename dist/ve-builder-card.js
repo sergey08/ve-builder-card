@@ -2600,7 +2600,7 @@ for(const [key,translations] of Object.entries({"Sesiones a mostrar":["Anzahl de
   ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
 }
 
-const VERSION = '1.11.0-beta.7';
+const VERSION = '1.11.0-beta.8';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -3485,12 +3485,19 @@ class VEBuilderEditor extends HTMLElement {
       this.form(gear,block,[entity('gear_entity'),text('gear_name')],patch=>{Object.assign(block,patch);this.emit();});
 
     }else if(block.type==='statistics'){
-      const form=this.form(panel,block.statistics??{},[...Object.keys(VEHICLE_STATISTICS).map(key=>entity(key,'sensor')),entity('connector_entity','binary_sensor')],patch=>{
+      const form=this.form(panel,block.statistics??{},Object.keys(VEHICLE_STATISTICS).map(key=>entity(key,'sensor')),patch=>{
         block.statistics={...block.statistics,...patch};
         this.emit();
       });
-      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]??(field.name==='solar_savings_entity'?'Ahorro solar':'Manguera de carga'));
+      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]);
     }else if(block.type==='expenses'){
+      const charges=this.panel(panel,block.id+'-recent-charges','Cargas recientes');
+      const chargeLabels={connector_entity:'Manguera de carga',charged_entity:'Energía cargada',cost_entity:'Coste de carga',solar_savings_entity:'Ahorro solar'};
+      const chargeForm=this.form(charges,block.recent_charges??{},Object.keys(chargeLabels).map(key=>entity(key,key==='connector_entity'?'binary_sensor':'sensor')),patch=>{
+        block.recent_charges={...block.recent_charges,...patch};
+        this.emit();
+      });
+      chargeForm.computeLabel=field=>this.t(chargeLabels[field.name]);
       const sources=this.panel(panel,block.id+'-charging-sources','Fuentes de carga');
       const sourceLabels={total_entity:'Total (W o kWh)',vehicle_battery_entity:'Batería del vehículo',...Object.fromEntries(Object.entries(CHARGING_SOURCES).map(([key,[label]])=>[key,label]))};
       const sourceForm=this.form(sources,block.charging_sources??{},Object.keys(sourceLabels).map(key=>entity(key)),patch=>{
@@ -4160,7 +4167,7 @@ class VEBuilderCard extends HTMLElement {
   }
   expenses(block){
     const prices=`<div class="expense-prices">${(block.prices??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong><span>${escape(this.label(f.name)||this.t('Precio'))}</span>${f.show_date===false?'':`<em>${this.t('Lectura')}: ${escape(this.date(f.entity))}</em>`}</button>`).join('')}</div>`;
-    return this.chargingSources(block.charging_sources)+prices+(block.groups??[]).map(g=>`<div class="expense-group ${['solar','diesel'].includes(g.style)?g.style:'cost'}" style="margin:10px 16px"><div class="expense-label"><ha-icon icon="${escape(g.icon||'mdi:cash')}"></ha-icon>${escape(this.label(g.name)||'Grupo')}</div><div class="expense-values" style="grid-template-columns:repeat(${Math.max(1,Math.min(4,g.fields?.length??0))},minmax(0,1fr))">${(g.fields??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><span>${escape(this.label(f.name)||this.t('Importe'))}</span><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong></button>`).join('')}</div></div>`).join('');
+    return this.chargingSources(block.charging_sources)+prices+(block.groups??[]).map(g=>`<div class="expense-group ${['solar','diesel'].includes(g.style)?g.style:'cost'}" style="margin:10px 16px"><div class="expense-label"><ha-icon icon="${escape(g.icon||'mdi:cash')}"></ha-icon>${escape(this.label(g.name)||'Grupo')}</div><div class="expense-values" style="grid-template-columns:repeat(${Math.max(1,Math.min(4,g.fields?.length??0))},minmax(0,1fr))">${(g.fields??[]).map(f=>`<button class="${this.severity(f)}" data-field="${escape(f.id)}"><span>${escape(this.label(f.name)||this.t('Importe'))}</span><strong>${escape(stateText(this.state[f.entity],f,this.lang))}</strong></button>`).join('')}</div></div>`).join('')+this.recentCharges(block);
   }
   controls(block,modes=block.type==='modes'){
     return `<div class="${modes?'mode-grid compact-modes':'action-grid compact-actions'}">${(block.fields??[]).map(f=>{
@@ -4198,7 +4205,6 @@ class VEBuilderCard extends HTMLElement {
   syncVehicleStatistics(){
     const blocks=this.config.blocks.filter(block=>block.type==='statistics');
     if(!blocks.length||typeof this._hass.callWS!=='function')return;
-    this.syncRecentCharges(blocks);
     this._vehicleStatistics??=new Map();
     const cache=this._vehicleStatistics;
     for(const block of blocks){
@@ -4226,10 +4232,12 @@ class VEBuilderCard extends HTMLElement {
       )])))).catch(()=>finish({},true));
     }
   }
-  syncRecentCharges(blocks){
+  syncRecentCharges(){
+    if(typeof this._hass.callWS!=='function')return;
+    const blocks=this.config.blocks.filter(block=>block.type==='expenses');
     this._recentCharges??=new Map();
     for(const block of blocks){
-      const {connector_entity:connector,charged_entity:energy,cost_entity:cost,solar_savings_entity:savings}=block.statistics??{};
+      const {connector_entity:connector,charged_entity:energy,cost_entity:cost,solar_savings_entity:savings}=block.recent_charges??{};
       if(!connector){this._recentCharges.delete(block.id);continue;}
       const counters={energy,cost,savings};
       const ids=[...new Set([connector,...Object.values(counters)].filter(Boolean))];
@@ -4296,11 +4304,11 @@ class VEBuilderCard extends HTMLElement {
     }
   }
   recentCharges(block){
-    if(!block.statistics?.connector_entity)return '';
+    if(!block.recent_charges?.connector_entity)return '';
     const entry=this._recentCharges?.get(block.id);
     const timeZone=this._hass.config?.time_zone;
     const date=new Intl.DateTimeFormat(this.lang,{timeZone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-    const unit=this.state[block.statistics.charged_entity]?.attributes?.unit_of_measurement??'';
+    const unit=this.state[block.recent_charges.charged_entity]?.attributes?.unit_of_measurement??'';
     const id=escape(block.id);
     const limit=this._recentChargeLimits?.get(block.id)??5;
     const range=this._recentChargeRanges?.get(block.id);
@@ -4314,12 +4322,24 @@ class VEBuilderCard extends HTMLElement {
         const unit=this.state[id]?.attributes?.unit_of_measurement??'';
         return `<small class="${className}">${escape(this.t(label)+' · '+[format(value,2,this.lang),unit].filter(Boolean).join(' '))}</small>`;
       };
-      const savings=session.savings>0?showAmount(session.savings,block.statistics.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
-      const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.statistics.cost_entity,'Coste de carga','ve-charge-cost'):'';
+      const savings=session.savings>0?showAmount(session.savings,block.recent_charges.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
+      const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.recent_charges.cost_entity,'Coste de carga','ve-charge-cost'):'';
       return `<li><div><b>${escape(date.format(session.start))}</b><small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
     }).join('');
     const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
-    return `<section class="ve-recent-charges"><h3>${escape(this.t('Cargas recientes'))}</h3>
+    return `<style>
+      .ve-recent-charges{margin:12px 16px;padding:12px;border:1px solid var(--divider-color);border-radius:10px}
+      .ve-recent-amount{text-align:end}
+      .ve-charge-controls{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;margin:8px 0}
+      .ve-charge-controls label{font-size:.85em;color:var(--secondary-text-color);display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+      .ve-charge-controls input,.ve-charge-controls select,.ve-charge-controls button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:6px;padding:4px}
+      .ve-recent-charges .ve-charge-cost{color:var(--error-color,#db4437)}
+      .ve-recent-charges .ve-charge-savings{color:var(--success-color,#43a047)}
+      .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
+      .ve-recent-charges li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--divider-color)}
+      .ve-recent-charges li:last-child{border-bottom:0;padding-bottom:0}
+      .ve-recent-charges small{display:block;color:var(--secondary-text-color);margin-top:4px}
+    </style><section class="ve-recent-charges"><h3>${escape(this.t('Cargas recientes'))}</h3>
       <div class="ve-charge-controls">
         <label>${escape(this.t('Sesiones a mostrar'))} <select data-charge-limit="${id}">${[5,10,20].map(value=>`<option value="${value}" ${value===limit?'selected':''}>${value}</option>`).join('')}</select></label>
         <label>${escape(this.t('Periodo de carga'))} <select data-charge-period="${id}"><option value="recent">${escape(this.t('Recientes'))}</option><option value="custom" ${this._recentChargeCustom?.has(block.id)?'selected':''}>${escape(this.t('Personalizado'))}</option></select></label>
@@ -4388,17 +4408,6 @@ class VEBuilderCard extends HTMLElement {
       .ve-stat-chart{display:grid;height:66px;gap:1px;margin:4px 0}
       .ve-stat-bar{border:0;background:transparent;position:relative;padding:0;min-width:0;cursor:pointer}
       .ve-stat-bar[aria-pressed=true]{outline:1px solid var(--primary-text-color);outline-offset:-1px}
-      .ve-recent-charges{margin-top:12px;padding:12px;border:1px solid var(--divider-color);border-radius:10px}
-      .ve-recent-amount{text-align:end}
-      .ve-charge-controls{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;margin:8px 0}
-      .ve-charge-controls label{font-size:.85em;color:var(--secondary-text-color);display:flex;flex-wrap:wrap;align-items:center;gap:4px}
-      .ve-charge-controls input,.ve-charge-controls select,.ve-charge-controls button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:6px;padding:4px}
-      .ve-recent-charges .ve-charge-cost{color:var(--error-color,#db4437)}
-      .ve-recent-charges .ve-charge-savings{color:var(--success-color,#43a047)}
-      .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
-      .ve-recent-charges li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--divider-color)}
-      .ve-recent-charges li:last-child{border-bottom:0;padding-bottom:0}
-      .ve-recent-charges small{display:block;color:var(--secondary-text-color);margin-top:4px}
       .ve-stat-bar span{position:absolute;inset-inline:1px;border-radius:2px;pointer-events:none}
     </style>
     <div class="ve-stats">
@@ -4406,7 +4415,6 @@ class VEBuilderCard extends HTMLElement {
       <div class="ve-stat-grid">${summary}</div>
       ${item.valid.length?`<div class="ve-stat-chart" role="group" aria-label="${escape(this.t(item.label))}" style="grid-template-columns:repeat(${groups.length},minmax(0,1fr))">${bars}</div>
       <small class="ve-stat-range" role="status">${Number.isInteger(selection?.day)&&groups[selection.day]?escape(dayText(selection.day)):'&nbsp;'}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
-      ${this.recentCharges(block)}
     </div>`;
   }
   render(){
@@ -4414,6 +4422,7 @@ class VEBuilderCard extends HTMLElement {
     // HA state objects are immutable: compare only entities used by this card.
     if(this._editingSlider||this._batteryConfirm)return;
     this.syncVehicleStatistics();
+    this.syncRecentCharges();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
     const unchanged=!this._dirty&&this._renderLanguage===this.lang&&this._renderUser===this._hass.user&&this._renderStates?.length===states.length&&states.every((state,i)=>state===this._renderStates[i]);

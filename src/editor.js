@@ -402,12 +402,19 @@ export class VEBuilderEditor extends HTMLElement {
       this.form(gear,block,[entity('gear_entity'),text('gear_name')],patch=>{Object.assign(block,patch);this.emit();});
 
     }else if(block.type==='statistics'){
-      const form=this.form(panel,block.statistics??{},[...Object.keys(VEHICLE_STATISTICS).map(key=>entity(key,'sensor')),entity('connector_entity','binary_sensor')],patch=>{
+      const form=this.form(panel,block.statistics??{},Object.keys(VEHICLE_STATISTICS).map(key=>entity(key,'sensor')),patch=>{
         block.statistics={...block.statistics,...patch};
         this.emit();
       });
-      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]??(field.name==='solar_savings_entity'?'Ahorro solar':'Manguera de carga'));
+      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]);
     }else if(block.type==='expenses'){
+      const charges=this.panel(panel,block.id+'-recent-charges','Cargas recientes');
+      const chargeLabels={connector_entity:'Manguera de carga',charged_entity:'Energía cargada',cost_entity:'Coste de carga',solar_savings_entity:'Ahorro solar'};
+      const chargeForm=this.form(charges,block.recent_charges??{},Object.keys(chargeLabels).map(key=>entity(key,key==='connector_entity'?'binary_sensor':'sensor')),patch=>{
+        block.recent_charges={...block.recent_charges,...patch};
+        this.emit();
+      });
+      chargeForm.computeLabel=field=>this.t(chargeLabels[field.name]);
       const sources=this.panel(panel,block.id+'-charging-sources','Fuentes de carga');
       const sourceLabels={total_entity:'Total (W o kWh)',vehicle_battery_entity:'Batería del vehículo',...Object.fromEntries(Object.entries(CHARGING_SOURCES).map(([key,[label]])=>[key,label]))};
       const sourceForm=this.form(sources,block.charging_sources??{},Object.keys(sourceLabels).map(key=>entity(key)),patch=>{
