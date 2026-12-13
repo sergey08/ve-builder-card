@@ -2213,6 +2213,7 @@ Object.assign(EN,{
   "Aplicar": "Apply",
   "Personalizado": "Custom",
   "Estadísticas": "Statistics",
+  "{count} de {total} días con datos": "{count} of {total} days with data",
   "Sesiones a mostrar": "Sessions to show",
   "Periodo de carga": "Charging period",
   "Recientes": "Recent",
@@ -2597,3 +2598,5 @@ for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Lade
 for(const [key,translations] of Object.entries({"Sesiones a mostrar":["Anzahl der Ladevorgänge","Sessions à afficher","Sessioni da mostrare","Sessões a mostrar","Sessies tonen"],"Periodo de carga":["Ladezeitraum","Période de recharge","Periodo di ricarica","Período de carregamento","Laadperiode"],"Recientes":["Letzte","Récentes","Recenti","Recentes","Recent"],"No hay sesiones en este periodo.":["Keine Ladevorgänge in diesem Zeitraum.","Aucune session sur cette période.","Nessuna sessione in questo periodo.","Sem sessões neste período.","Geen sessies in deze periode."]})){
   ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
 }
+
+['{count} von {total} Tagen mit Daten','{count} jours sur {total} avec des données','{count} giorni su {total} con dati','{count} de {total} dias com dados','{count} van {total} dagen met gegevens'].forEach((label,index)=>{EXTRA[['de','fr','it','pt','nl'][index]]["{count} de {total} días con datos"]=label;});

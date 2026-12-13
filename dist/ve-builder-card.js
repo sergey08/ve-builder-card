@@ -2215,6 +2215,7 @@ Object.assign(EN,{
   "Aplicar": "Apply",
   "Personalizado": "Custom",
   "Estadísticas": "Statistics",
+  "{count} de {total} días con datos": "{count} of {total} days with data",
   "Sesiones a mostrar": "Sessions to show",
   "Periodo de carga": "Charging period",
   "Recientes": "Recent",
@@ -2600,7 +2601,9 @@ for(const [key,translations] of Object.entries({"Sesiones a mostrar":["Anzahl de
   ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
 }
 
-const VERSION = '1.11.0-beta.10';
+['{count} von {total} Tagen mit Daten','{count} jours sur {total} avec des données','{count} giorni su {total} con dati','{count} de {total} dias com dados','{count} van {total} dagen met gegevens'].forEach((label,index)=>{EXTRA[['de','fr','it','pt','nl'][index]]["{count} de {total} días con datos"]=label;});
+
+const VERSION = '1.11.0-beta.11';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -4392,18 +4395,21 @@ class VEBuilderCard extends HTMLElement {
     });
     const item=items.find(metric=>metric.key===selected);
     const groupSize=Math.ceil(entry.dates.length/30);
+    const axisDate=new Intl.DateTimeFormat(this.lang,{timeZone:'UTC',day:'numeric',month:'short'});
+    const axis=[entry.dates[0],entry.dates[Math.floor((entry.dates.length-1)/2)],entry.dates.at(-1)];
+    const coverage=(count,total)=>this.t('{count} de {total} días con datos').replace('{count}',count).replace('{total}',total);
     const groups=[];
     for(let index=0;index<entry.dates.length;index+=groupSize){
       const end=Math.min(index+groupSize,entry.dates.length);
       const values=item.readings.slice(index,end).filter(Number.isFinite);
-      groups.push({first:entry.dates[index],last:entry.dates[end-1],value:values.length?values.reduce((sum,value)=>sum+value,0):null});
+      groups.push({first:entry.dates[index],last:entry.dates[end-1],count:values.length,days:end-index,value:values.length?values.reduce((sum,value)=>sum+value,0):null});
     }
     const values=groups.map(group=>group.value).filter(Number.isFinite);
     const minimum=Math.min(0,...values),maximum=Math.max(0,...values),scale=maximum-minimum||1;
     const dayText=index=>{
-      const {first,last,value}=groups[index];
+      const {first,last,value,count,days}=groups[index];
       const label=first===last?date(first):date(first)+' – '+date(last);
-      return label+' · '+item.display(value);
+      return [label,item.display(value),days>1&&count<days?coverage(count,days):''].filter(Boolean).join(' · ');
     };
     const blockKey=escape(block.id);
     const summary=items.map(metric=>`<button type="button" class="ve-stat-total" data-statistics-metric="${blockKey}" value="${escape(metric.key)}" aria-pressed="${metric.key===selected}"><span>${escape(this.t(metric.label))}</span><b>${escape(metric.display(metric.total))}</b></button>`).join('');
@@ -4411,7 +4417,7 @@ class VEBuilderCard extends HTMLElement {
       const valid=Number.isFinite(value);
       const bottom=(Math.min(0,valid?value:0)-minimum)/scale*100;
       const height=valid?Math.max(2,Math.abs(value)/scale*100):2;
-      return `<button type="button" class="ve-stat-bar" data-statistics-day="${blockKey}" value="${index}" aria-pressed="${selection?.day===index}" aria-label="${escape(dayText(index))}" title="${escape(dayText(index))}"><span style="bottom:${bottom}%;height:${height}%;background:var(--${valid?'primary-color':'divider-color'})"></span></button>`;
+      return `<button type="button" class="ve-stat-bar${!valid?' ve-stat-gap':value===0?' ve-stat-zero':''}" data-statistics-day="${blockKey}" value="${index}" aria-pressed="${selection?.day===index}" aria-label="${escape(dayText(index))}" title="${escape(dayText(index))}"><span style="bottom:${bottom}%;height:${height}%"></span></button>`;
     }).join('');
     return control+`<style>
       .ve-stats{padding:0 12px 12px}
@@ -4424,13 +4430,18 @@ class VEBuilderCard extends HTMLElement {
       .ve-stat-chart{display:grid;height:66px;gap:1px;margin:4px 0}
       .ve-stat-bar{border:0;background:transparent;position:relative;padding:0;min-width:0;cursor:pointer}
       .ve-stat-bar[aria-pressed=true]{outline:1px solid var(--primary-text-color);outline-offset:-1px}
-      .ve-stat-bar span{position:absolute;inset-inline:1px;border-radius:2px;pointer-events:none}
+      .ve-stat-meta,.ve-stat-axis{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px}
+      .ve-stat-meta{flex-wrap:wrap}
+      .ve-stat-bar span{position:absolute;inset-inline:1px;border-radius:2px;pointer-events:none;background:var(--primary-color)}
+      .ve-stat-zero span{min-height:2px}
+      .ve-stat-gap span{height:0!important;border-top:1px dashed var(--secondary-text-color);border-radius:0;background:none;opacity:.65}
     </style>
     <div class="ve-stats">
-      <small class="ve-stat-range">${escape(date(entry.dates[0])+' – '+date(entry.dates.at(-1)))}</small>
+      <div class="ve-stat-meta"><small class="ve-stat-range">${escape(date(entry.dates[0])+' – '+date(entry.dates.at(-1)))}</small><small class="ve-stat-range">${escape(coverage(item.valid.length,entry.dates.length))}</small></div>
       <div class="ve-stat-grid">${summary}</div>
       ${item.valid.length?`<div class="ve-stat-chart" role="group" aria-label="${escape(this.t(item.label))}" style="grid-template-columns:repeat(${groups.length},minmax(0,1fr))">${bars}</div>
-      <small class="ve-stat-range" role="status">${Number.isInteger(selection?.day)&&groups[selection.day]?escape(dayText(selection.day)):'&nbsp;'}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
+      <div class="ve-stat-axis ve-stat-range" aria-hidden="true">${axis.map((day,index)=>`<span>${axis.indexOf(day)===index?escape(axisDate.format(new Date(day+'T00:00:00Z'))):''}</span>`).join('')}</div>
+      <small class="ve-stat-range" role="status">${groups[selection?.day]?escape(dayText(selection.day)):''}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
     </div>`;
   }
   render(){
