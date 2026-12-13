@@ -452,9 +452,11 @@ export class VEBuilderCard extends HTMLElement {
   syncRecentCharges(blocks){
     this._recentCharges??=new Map();
     for(const block of blocks){
-      const {connector_entity:connector,charged_entity:energy}=block.statistics??{};
+      const {connector_entity:connector,charged_entity:energy,cost_entity:cost,solar_savings_entity:savings}=block.statistics??{};
       if(!connector){this._recentCharges.delete(block.id);continue;}
-      const key=JSON.stringify([connector,energy]),old=this._recentCharges.get(block.id);
+      const counters={energy,cost,savings};
+      const ids=[...new Set([connector,...Object.values(counters)].filter(Boolean))];
+      const key=JSON.stringify([connector,counters]),old=this._recentCharges.get(block.id);
       if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
       const entry={key,loading:true};
       this._recentCharges.set(block.id,entry);
@@ -463,32 +465,37 @@ export class VEBuilderCard extends HTMLElement {
       this._hass.callWS({
         type:'history/history_during_period',
         start_time:new Date(end-7*86400000).toISOString(),end_time:new Date(end).toISOString(),
-        entity_ids:[...new Set([connector,energy].filter(Boolean))],minimal_response:true,no_attributes:true,
+        entity_ids:ids,minimal_response:true,no_attributes:true,
         significant_changes_only:false,
       }).then(history=>{
         const readings=id=>(history[id]??[]).map(row=>{
           const timestamp=row.lu??row.last_updated;
           return {state:row.s??row.state,time:typeof timestamp==='number'?timestamp*1000:Date.parse(timestamp)};
         }).filter(row=>Number.isFinite(row.time)).sort((a,b)=>a.time-b.time);
-        const energyRows=energy?readings(energy).filter(row=>row.state?.trim()&&Number.isFinite(Number(row.state))):[];
-        const sessions=[];
-        let start=null,previous,energyIndex=0,lastEnergy;
-        const consumptionUntil=time=>{
-          let consumption=0,hasReading=false;
-          while(energyIndex<energyRows.length&&energyRows[energyIndex].time<=time){
-            const value=Number(energyRows[energyIndex++].state);
-            if(lastEnergy!==undefined){
-              hasReading=true;
-              consumption+=value>=lastEnergy?value-lastEnergy:Math.max(0,value);
+        const counterReader=id=>{
+          const rows=readings(id).filter(row=>row.state?.trim()&&Number.isFinite(Number(row.state)));
+          let index=0,previous;
+          return time=>{
+            let total=0,known=previous!==undefined;
+            while(index<rows.length&&rows[index].time<=time){
+              const value=Number(rows[index++].state);
+              if(previous!==undefined){
+                known=true;
+                total+=value>=previous?value-previous:Math.max(0,value);
+              }
+              previous=value;
             }
-            lastEnergy=value;
-          }
-          return hasReading?consumption:undefined;
+            return known?total:undefined;
+          };
         };
+        const meters=Object.entries(counters).filter(([,id])=>id).map(([name,id])=>[name,counterReader(id)]);
+        const totalsAt=time=>Object.fromEntries(meters.map(([name,read])=>[name,read(time)]));
+        const sessions=[];
+        let start=null,previous;
         for(const {state,time} of readings(connector)){
-          if(state==='on'&&previous==='off'){start=time;consumptionUntil(time);}
+          if(state==='on'&&previous==='off'){start=time;totalsAt(time);}
           if(state==='off'&&start!==null){
-            sessions.push({start,end:time,energy:consumptionUntil(time)});
+            sessions.push({start,end:time,...totalsAt(time)});
             start=null;
           }
           if(state==='on'||state==='off')previous=state;
@@ -512,7 +519,13 @@ export class VEBuilderCard extends HTMLElement {
       const minutes=Math.round((session.end-session.start)/60000);
       const duration=[minutes>=60?Math.floor(minutes/60)+' h':'',minutes%60+' min'].filter(Boolean).join(' ');
       const energy=Number.isFinite(session.energy)?[format(session.energy,2,this.lang),unit].filter(Boolean).join(' '):'';
-      return `<li><div><b>${escape(date.format(session.start))}</b><small>${escape(duration)}</small></div><b>${escape(energy)}</b></li>`;
+      const showAmount=(value,id,label)=>{
+        const unit=this.state[id]?.attributes?.unit_of_measurement??'';
+        return `<small>${escape(this.t(label)+' · '+[format(value,2,this.lang),unit].filter(Boolean).join(' '))}</small>`;
+      };
+      const savings=session.savings>0?showAmount(session.savings,block.statistics.solar_savings_entity,'Ahorro solar'):'';
+      const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.statistics.cost_entity,'Coste de carga'):'';
+      return `<li><div><b>${escape(date.format(session.start))}</b><small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
     }).join('');
     const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en los últimos 7 días.';
     return `<section class="ve-recent-charges"><h3>${escape(this.t('Cargas recientes'))}</h3>
@@ -542,14 +555,24 @@ export class VEBuilderCard extends HTMLElement {
       return {key,label,readings,valid,display,total:valid.length?valid.reduce((sum,value)=>sum+value,0):null};
     });
     const item=items.find(metric=>metric.key===selected);
-    const minimum=Math.min(0,...item.valid),maximum=Math.max(0,...item.valid),scale=maximum-minimum||1;
-    const dayText=index=>date(entry.dates[index])+' · '+item.display(item.readings[index]);
+    const groupSize=Math.ceil(entry.dates.length/30);
+    const groups=[];
+    for(let index=0;index<entry.dates.length;index+=groupSize){
+      const end=Math.min(index+groupSize,entry.dates.length);
+      const values=item.readings.slice(index,end).filter(Number.isFinite);
+      groups.push({first:entry.dates[index],last:entry.dates[end-1],value:values.length?values.reduce((sum,value)=>sum+value,0):null});
+    }
+    const values=groups.map(group=>group.value).filter(Number.isFinite);
+    const minimum=Math.min(0,...values),maximum=Math.max(0,...values),scale=maximum-minimum||1;
+    const dayText=index=>{
+      const {first,last,value}=groups[index];
+      const label=first===last?date(first):date(first)+' – '+date(last);
+      return label+' · '+item.display(value);
+    };
     const blockKey=escape(block.id);
-    const latest=item.readings.findLastIndex(value=>Number.isFinite(value)&&value!==0);
-    const latestAvailable=latest<0?item.readings.findLastIndex(Number.isFinite):latest;
     const summary=items.map(metric=>`<button type="button" class="ve-stat-total" data-statistics-metric="${blockKey}" value="${escape(metric.key)}" aria-pressed="${metric.key===selected}"><span>${escape(this.t(metric.label))}</span><b>${escape(metric.display(metric.total))}</b></button>`).join('');
-    const bars=entry.dates.map((day,index)=>{
-      const value=item.readings[index],valid=Number.isFinite(value);
+    const bars=groups.map(({value},index)=>{
+      const valid=Number.isFinite(value);
       const bottom=(Math.min(0,valid?value:0)-minimum)/scale*100;
       const height=valid?Math.max(2,Math.abs(value)/scale*100):2;
       return `<button type="button" class="ve-stat-bar" data-statistics-day="${blockKey}" value="${index}" aria-pressed="${selection?.day===index}" aria-label="${escape(dayText(index))}" title="${escape(dayText(index))}"><span style="bottom:${bottom}%;height:${height}%;background:var(--${valid?'primary-color':'divider-color'})"></span></button>`;
@@ -566,6 +589,7 @@ export class VEBuilderCard extends HTMLElement {
       .ve-stat-bar{border:0;background:transparent;position:relative;padding:0;min-width:0;cursor:pointer}
       .ve-stat-bar[aria-pressed=true]{outline:1px solid var(--primary-text-color);outline-offset:-1px}
       .ve-recent-charges{margin-top:12px;padding:12px;border:1px solid var(--divider-color);border-radius:10px}
+      .ve-recent-amount{text-align:end}
       .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
       .ve-recent-charges li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--divider-color)}
       .ve-recent-charges li:last-child{border-bottom:0;padding-bottom:0}
@@ -575,8 +599,8 @@ export class VEBuilderCard extends HTMLElement {
     <div class="ve-stats">
       <small class="ve-stat-range">${escape(date(entry.dates[0])+' – '+date(entry.dates.at(-1)))}</small>
       <div class="ve-stat-grid">${summary}</div>
-      ${item.valid.length?`<div data-statistics-scroll="${blockKey}" data-latest="${latestAvailable}" style="overflow-x:auto"><div class="ve-stat-chart" role="group" aria-label="${escape(this.t(item.label))}" style="grid-template-columns:repeat(${entry.dates.length},minmax(0,1fr));min-width:${entry.dates.length>30?entry.dates.length*14:0}px">${bars}</div></div>
-      <small class="ve-stat-range" role="status">${Number.isInteger(selection?.day)&&entry.dates[selection.day]?escape(dayText(selection.day)):'&nbsp;'}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
+      ${item.valid.length?`<div class="ve-stat-chart" role="group" aria-label="${escape(this.t(item.label))}" style="grid-template-columns:repeat(${groups.length},minmax(0,1fr))">${bars}</div>
+      <small class="ve-stat-range" role="status">${Number.isInteger(selection?.day)&&groups[selection.day]?escape(dayText(selection.day)):'&nbsp;'}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
       ${this.recentCharges(block)}
     </div>`;
   }
@@ -642,7 +666,6 @@ export class VEBuilderCard extends HTMLElement {
     this.shadowRoot.querySelectorAll('[data-statistics-period]').forEach(select=>select.addEventListener('change',()=>{
       this._statisticsPeriods??=new Map();
       this._statisticsPeriods.set(select.dataset.statisticsPeriod,select.value==='custom'?'custom':Number(select.value));
-      this._statisticsScroll?.delete(select.dataset.statisticsPeriod);
       const selection=this._statisticsSelection?.get(select.dataset.statisticsPeriod);
       if(selection)delete selection.day;
       this._dirty=true;
@@ -661,22 +684,11 @@ export class VEBuilderCard extends HTMLElement {
         if(!form.reportValidity()||to.value<from.value)return;
         this._statisticsRanges??=new Map();
         this._statisticsRanges.set(id,{from:from.value,to:to.value});
-        this._statisticsScroll?.delete(id);
         const selection=this._statisticsSelection?.get(id);
         if(selection)delete selection.day;
         this._dirty=true;
         this.render();
       });
-    });
-    this.shadowRoot.querySelectorAll('[data-statistics-scroll]').forEach(container=>{
-      const id=container.dataset.statisticsScroll;
-      const latest=container.firstElementChild.children[Number(container.dataset.latest)];
-      const defaultScroll=latest?Math.max(0,latest.getBoundingClientRect().right-container.getBoundingClientRect().right):0;
-      container.scrollLeft=this._statisticsScroll?.get(id)??defaultScroll;
-      container.addEventListener('scroll',()=>{
-        this._statisticsScroll??=new Map();
-        this._statisticsScroll.set(id,container.scrollLeft);
-      },{passive:true});
     });
     for(const kind of ['metric','day']){
       const attribute='data-statistics-'+kind;
@@ -684,7 +696,6 @@ export class VEBuilderCard extends HTMLElement {
         const blockId=button.getAttribute(attribute),value=button.value;
         this._statisticsSelection??=new Map();
         const selection=this._statisticsSelection.get(blockId)??{};
-        if(kind==='metric')this._statisticsScroll?.delete(blockId);
         this._statisticsSelection.set(blockId,kind==='metric'?{metric:value}:{...selection,day:Number(value)});
         this._dirty=true;
         this.render();

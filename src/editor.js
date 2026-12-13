@@ -344,7 +344,7 @@ export class VEBuilderEditor extends HTMLElement {
       this.vehicleImageUpload(image,block);
       this.form(image,block,[bool('show_image'),text('image'),numeric('image_height',80,600,10)],patch=>{Object.assign(block,patch);this.emit();});
       const charge=this.panel(panel,block.id+'-charge','Estado y animación de carga');
-      this.form(charge,block,[entity('connector_entity','binary_sensor'),entity('charging_entity'),text('charging_value'),entity('power_entity','sensor'),bool('show_status'),bool('show_cable'),bool('animate')],patch=>{Object.assign(block,patch);this.emit();});
+      this.form(charge,block,[entity('connector_entity','binary_sensor'),entity('solar_savings_entity','sensor'),entity('charging_entity'),text('charging_value'),entity('power_entity','sensor'),bool('show_status'),bool('show_cable'),bool('animate')],patch=>{Object.assign(block,patch);this.emit();});
       const hint=document.createElement('p');hint.className='muted';hint.textContent=this.t('La manguera queda fija cuando el conector está conectado y no entra energía. La imagen permanece dentro de Home Assistant; usa una URL o una ruta /local/.');charge.append(hint);
       this.rainEditor(panel,block);
       this.statusEditor(panel,block);
@@ -406,7 +406,7 @@ export class VEBuilderEditor extends HTMLElement {
         block.statistics={...block.statistics,...patch};
         this.emit();
       });
-      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]??'Manguera de carga');
+      form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]??(field.name==='solar_savings_entity'?'Ahorro solar':'Manguera de carga'));
     }else if(block.type==='expenses'){
       const sources=this.panel(panel,block.id+'-charging-sources','Fuentes de carga');
       const sourceLabels={total_entity:'Total (W o kWh)',vehicle_battery_entity:'Batería del vehículo',...Object.fromEntries(Object.entries(CHARGING_SOURCES).map(([key,[label]])=>[key,label]))};
