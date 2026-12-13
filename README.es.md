@@ -8,12 +8,14 @@
 
 Crea tu propio panel del vehículo en Home Assistant. Combina información del coche, controles de carga, ubicación, gastos y un esquema del vehículo desde un editor visual. Utiliza las entidades que ofrecen tus integraciones; la tarjeta no requiere una cuenta del fabricante.
 
-## Novedades de la 1.11.0 · Estadísticas y cargas recientes
+## Nueva tarjeta de Estadísticas en la 1.11.0
 
-- **Estadísticas** muestra distancia recorrida, energía cargada, carga solar y coste. Elige 7, 30 o 90 días completos, o un intervalo personalizado. **Incluir hoy** añade las lecturas disponibles del día en una barra parcial. El gráfico indica la cobertura y distingue los ceros registrados de los huecos.
+- **La nueva tarjeta de Estadísticas** se puede añadir por separado o combinar con otros apartados. Muestra distancia recorrida, energía cargada, carga solar y coste. Elige 7, 30 o 90 días completos, o un intervalo personalizado. **Incluir hoy** añade las lecturas disponibles del día en una barra parcial. El gráfico indica la cobertura y distingue los ceros registrados de los huecos.
 - **Gastos y ahorro** reúne los periodos comunes en una tabla compacta. **Cargas recientes** agrupa cada sesión desde que se conecta la manguera hasta que se desconecta, incluidas las pausas. Muestra el coste de red en rojo y el ahorro solar en verde. Puedes ver 5, 10 o 20 sesiones y filtrar por fecha de inicio. Por defecto aparecen las últimas cinco.
 
 Para configurar **Estadísticas**, añade el apartado desde el editor visual y selecciona los sensores acumulados que quieras representar. El gráfico usa las estadísticas de Recorder de Home Assistant. Para mostrar **Cargas recientes**, configura el sensor binario del conector y los contadores de energía, coste y ahorro solar disponibles en **Gastos y ahorro**. La lista se basa en el historial que conserva Recorder.
+
+<img src="assets/screenshots/statistics-111-es.webp" alt="Nueva tarjeta de Estadísticas en Home Assistant" width="420">
 
 ## Novedades de la 1.10.1 · Mapa y climatización
 

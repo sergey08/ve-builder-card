@@ -8,12 +8,14 @@
 
 Create your own vehicle dashboard in Home Assistant. Combine vehicle information, charging controls, location, costs and a vehicle diagram using a visual editor. Works with the entities provided by your integrations; no manufacturer account is required by this card.
 
-## New in 1.11.0 · Vehicle statistics and recent charges
+## New Statistics card in 1.11.0
 
-- **Vehicle statistics** charts distance driven, energy charged, solar charging, and charging cost. Choose 7, 30, or 90 complete days, or a custom date range. **Include today** adds today's available readings as a separate partial bar. The chart shows data coverage and distinguishes recorded zeroes from gaps.
+- **The new Statistics card** can be added on its own or combined with other sections. It charts distance driven, energy charged, solar charging, and charging cost. Choose 7, 30, or 90 complete days, or a custom date range. **Include today** adds today's available readings as a separate partial bar. The chart shows data coverage and distinguishes recorded zeroes from gaps.
 - **Costs and savings** groups matching periods in a compact table. **Recent charges** lists completed plug-in sessions, including charging pauses, with grid cost in red and solar savings in green. The five latest sessions are shown by default. Choose 5, 10, or 20 and filter by session start date.
 
 To configure **Statistics**, select the section in the visual editor and assign the cumulative entities you want to chart. The chart uses Home Assistant Recorder statistics. To show **Recent charges**, configure the connector binary sensor and the available energy, cost, and solar savings counters under **Costs and savings**. The session list depends on the state history retained by Recorder.
+
+<img src="assets/screenshots/statistics-111-en.webp" alt="New Statistics card in Home Assistant" width="420">
 
 ## New in 1.10.1 · Vehicle map and cabin controls
 
