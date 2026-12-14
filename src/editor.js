@@ -289,7 +289,110 @@ export class VEBuilderEditor extends HTMLElement {
     this.form(limits,options,[
       entity('vehicle_limit_entity',['number','input_number']),entity('charger_limit_entity'),entity('energy_limit_entity'),choice('limits')
     ],update).computeLabel=field=>this.t(labels[field.name]);
-    panel.after(modes,limits);
+    const parked=this.parkedEditor(menu,block);
+    const position=options.parked?.position;
+    if(position==='before_modes')panel.after(parked,modes,limits);
+    else if(position==='before_limits')panel.after(modes,parked,limits);
+    else panel.after(modes,limits,parked);
+    this.parkedReorder(block,parked,[modes,limits]);
+  }
+  parkedEditor(menu,block){
+    const panel=this.panel(menu,block.id+'-parked','Consumo en estacionamiento');
+    const parked=block.battery?.parked??{};
+    const labels={
+      enabled:'Mostrar consumo en estacionamiento',
+      entity:'Sensor de energía perdida en estacionamiento',
+      yesterday_entity:'Sensor de energía perdida ayer (opcional)',
+      soc_entity:'Sensor de batería actual (opcional)',
+      initial_soc_entity:'Sensor de batería inicial (opcional)',
+      parked_since_entity:'Inicio del estacionamiento (opcional)',
+      parked_duration_entity:'Tiempo estacionado (opcional)',
+      wakeups_entity:'Contador de despertares (opcional)',
+      show_chart:'Mostrar gráfico de evolución',
+      chart_hours:'Horas del gráfico',
+      position:'Posición del apartado'
+    };
+    const update=patch=>{
+      const refresh=['enabled','position'].some(key=>key in patch&&patch[key]!==block.battery?.parked?.[key]);
+      block.battery={...block.battery,parked:{...block.battery?.parked,...patch}};
+      this.emit();
+      if(refresh)this.render();
+    };
+    const enabled=parked.enabled===true||(parked.enabled===undefined&&!!parked.entity);
+    this.form(panel,{enabled},[bool('enabled')],update).computeLabel=field=>this.t(labels[field.name]);
+    if(!enabled)return panel;
+    const form=this.form(panel,{show_chart:true,chart_hours:24,position:'bottom',...parked},[
+      entity('entity','sensor'),entity('yesterday_entity','sensor'),
+      entity('soc_entity','sensor'),entity('initial_soc_entity','sensor'),
+      entity('parked_since_entity',['sensor','input_datetime']),
+      entity('parked_duration_entity',['sensor','input_number']),
+      entity('wakeups_entity',['sensor','counter','input_number']),
+      bool('show_chart'),numeric('chart_hours',1,168),
+      select('position',{before_modes:'Antes de los modos de carga',before_limits:'Antes de los límites de carga',bottom:'Al final de Batería'})
+    ],update);
+    form.computeLabel=field=>this.t(labels[field.name]);
+    const hint=document.createElement('p');hint.className='muted';
+    hint.textContent=this.t('Elige un sensor de energía perdida mientras el vehículo está estacionado (kWh). Los demás sensores son opcionales: sin tiempo estacionado no se estima el consumo fantasma en W, y los despertares solo se muestran si tu integración ofrece un contador. Funciona con cualquier marca.');
+    panel.append(hint);
+    return panel;
+  }
+  // The parked panel is a Battery sub-section, not a list item, so it
+  // cannot reuse reorderHandle/moveItem. It keeps the same six-dot
+  // handle, drag behaviour and Alt + arrow keys, but dropping it on the
+  // charging-modes or charge-limits panel (or moving it with the
+  // keyboard) stores battery.parked.position instead of splicing a list.
+  parkedReorder(block,panel,targets){
+    const slots=['before_modes','before_limits','bottom'];
+    const current=()=>slots.includes(block.battery?.parked?.position)?block.battery.parked.position:'bottom';
+    const move=slot=>{
+      if(!slots.includes(slot)||slot===current())return;
+      block.battery={...block.battery,parked:{...block.battery?.parked,position:slot}};
+      this.openKey=block.id+'-parked';
+      this.emit();
+      this.render();
+    };
+    const handle=panel.querySelector('summary');
+    handle.draggable=true;
+    handle.classList.add('reorder-handle');
+    handle.title=this.t('Arrastra para ordenar. Con teclado: Alt + flechas.');
+    handle.addEventListener('keydown',event=>{
+      if(event.altKey&&['ArrowUp','ArrowDown'].includes(event.key)){
+        event.preventDefault();event.stopPropagation();
+        move(slots[slots.indexOf(current())+(event.key==='ArrowUp'?-1:1)]);
+      }
+    });
+    handle.addEventListener('dragstart',event=>{
+      event.stopPropagation();
+      this.dragItem={key:block.id+'-parked'};
+      event.dataTransfer.setData('text/plain',block.id+'-parked');
+      event.dataTransfer.effectAllowed='move';
+      panel.classList.add('dragging');
+    });
+    handle.addEventListener('dragend',()=>{
+      this.dragItem=null;
+      this.shadowRoot.querySelectorAll('.dragging,.drop-target').forEach(el=>el.classList.remove('dragging','drop-target'));
+    });
+    targets.forEach((target,index)=>{
+      target.addEventListener('dragover',event=>{
+        if(this.dragItem?.key===block.id+'-parked'){
+          event.preventDefault();event.stopPropagation();
+          event.dataTransfer.dropEffect='move';
+          target.classList.add('drop-target');
+        }
+      });
+      target.addEventListener('dragleave',()=>target.classList.remove('drop-target'));
+      target.addEventListener('drop',event=>{
+        if(this.dragItem?.key!==block.id+'-parked')return;
+        event.preventDefault();event.stopPropagation();
+        target.classList.remove('drop-target');
+        this.dragItem=null;
+        // Dropping on the lower half of the limits panel puts the
+        // section after it, at the bottom of Battery.
+        const rect=target.getBoundingClientRect?.();
+        const afterLimits=index===1&&rect&&event.clientY>rect.top+rect.height/2;
+        move(afterLimits?'bottom':slots[index]);
+      });
+    });
   }
   vehicleImageUpload(panel,block){
     const label=document.createElement('label');

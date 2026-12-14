@@ -5,7 +5,7 @@ import {vehicleRain,rainStyles} from './rain.js';
 import {language,translate,standardLabel} from './i18n.js';
 import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
-import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles} from './battery.js';
+import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles,parkedChartRequest} from './battery.js';
 import './editor.js';
 
 const defaultVehicleImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 230"><g fill="none" stroke="#82919c" stroke-width="5" stroke-linejoin="round"><path fill="#82919c" fill-opacity=".23" d="M44 148l7-27 48-14 40-34q11-10 29-10h75q20 0 31 12l31 33 37 10q14 4 16 19l2 18H44z"/><path d="m110 110 39-32h58v32zm110-32h22q14 0 23 10l20 22h-65z"/><circle cx="109" cy="154" r="22" fill="#38434b"/><circle cx="300" cy="154" r="22" fill="#38434b"/></g></svg>');
@@ -532,6 +532,37 @@ export class VEBuilderCard extends HTMLElement {
       });
     }
   }
+  syncParkedHistory(){
+    if(typeof this._hass.callWS!=='function')return;
+    const blocks=this.config.blocks.filter(isBatteryBlock);
+    this._parkedHistory??=new Map();
+    for(const block of blocks){
+      const request=parkedChartRequest(block,batterySources(block,this.config.blocks,this.state),this.state);
+      if(!request){this._parkedHistory.delete(block.id);continue;}
+      const key=JSON.stringify([request.entity,request.startMs]);
+      const old=this._parkedHistory.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const entry={key,entity:request.entity,loading:true,points:old?.entity===request.entity?old.points:[]};
+      this._parkedHistory.set(block.id,entry);
+      this._hass.callWS({
+        type:'history/history_during_period',
+        start_time:new Date(request.startMs).toISOString(),end_time:new Date().toISOString(),
+        entity_ids:[request.entity],minimal_response:true,no_attributes:true,
+        significant_changes_only:false,
+      }).then(history=>{
+        entry.points=(history[request.entity]??[]).map(row=>{
+          const timestamp=row.lu??row.last_updated;
+          return {value:Number(row.s??row.state),time:typeof timestamp==='number'?timestamp*1000:Date.parse(timestamp)};
+        }).filter(point=>Number.isFinite(point.time)&&Number.isFinite(point.value)).sort((a,b)=>a.time-b.time);
+        entry.unit=this.state[request.entity]?.attributes?.unit_of_measurement??'%';
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._parkedHistory.get(block.id)!==entry)return;
+        Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
   recentCharges(block){
     if(!block.recent_charges?.connector_entity)return '';
     const entry=this._recentCharges?.get(block.id);
@@ -670,6 +701,7 @@ export class VEBuilderCard extends HTMLElement {
     if(this._editingSlider||this._batteryConfirm)return;
     this.syncVehicleStatistics();
     this.syncRecentCharges();
+    this.syncParkedHistory();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
     const unchanged=!this._dirty&&this._renderLanguage===this.lang&&this._renderUser===this._hass.user&&this._renderStates?.length===states.length&&states.every((state,i)=>state===this._renderStates[i]);
@@ -729,6 +761,22 @@ export class VEBuilderCard extends HTMLElement {
       if(details.open)this._chargeOptionsOpen.add(details.dataset.chargeOptions);
       else this._chargeOptionsOpen.delete(details.dataset.chargeOptions);
     }));
+    this.shadowRoot.querySelectorAll('[data-parked-consumption]').forEach(details=>{
+      const remember=()=>{
+        this._parkedOpen??=new Set();
+        if(details.open)this._parkedOpen.add(details.dataset.parkedConsumption);
+        else this._parkedOpen.delete(details.dataset.parkedConsumption);
+      };
+      details.addEventListener('toggle',remember);
+      // Record the intent on summary click, before the async toggle event:
+      // a sensor update re-rendering in between must not reopen a section
+      // the user just closed (or close one they just opened).
+      details.querySelector('summary')?.addEventListener('click',()=>{
+        this._parkedOpen??=new Set();
+        if(details.open)this._parkedOpen.delete(details.dataset.parkedConsumption);
+        else this._parkedOpen.add(details.dataset.parkedConsumption);
+      });
+    });
     this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
       this._recentChargeLimits??=new Map();
       this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));

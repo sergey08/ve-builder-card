@@ -33,6 +33,7 @@ export function inspectCardImport(source,states={}) {
   checkObject(block);checkTexts(block);if(!Object.hasOwn(TYPES,block.type))fail('El archivo contiene un tipo de apartado no compatible.');
   list(block.fields);list(block.prices);list(block.vehicle_status);list(block.groups,g=>list(g.fields));
   for(const key of ['rain','freshness','pressure_advice','pressure_colors','pressure_colors_front','pressure_colors_rear','charging_sources','battery'])if(block[key]!==undefined){checkObject(block[key]);checkTexts(block[key]);}
+  if(block.battery?.parked!==undefined){checkObject(block.battery.parked);checkTexts(block.battery.parked);}
   if(block.positions!==undefined){checkObject(block.positions);if(Object.values(block.positions).some(v=>typeof v!=='string'))fail('La estructura de la tarjeta no es válida.');}
   if(block.body_parts!==undefined){checkObject(block.body_parts);Object.values(block.body_parts).forEach(part=>{checkObject(part);checkTexts(part);});}
  }

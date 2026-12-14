@@ -1,5 +1,5 @@
 import {translate} from './i18n.js';
-export const VERSION = '1.11.0';
+export const VERSION = '1.12.0';
 export const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',

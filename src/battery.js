@@ -73,6 +73,175 @@ export function batteryChargeSummary(sources,vehicleEntity,states){
   return {target,source,energy:amount!==null&&amount>=0?amount:undefined};
 }
 
+// Parked consumption ("Consumo en estacionamiento") is opt-in per Battery
+// block: block.battery.parked = {enabled, entity, yesterday_entity,
+// soc_entity, initial_soc_entity, parked_since_entity,
+// parked_duration_entity, wakeups_entity, show_chart, chart_hours,
+// position}. It works with any integration that exposes a parked-energy
+// sensor (kWh, optionally Wh/MWh). Native attributes are preferred over
+// derived values (e.g. XPengTK yesterday_kwh / soc_drop_percent_today);
+// anything unavailable is omitted instead of shown as a fictitious zero.
+export function parkedOptions(block){
+  const options=block?.battery?.parked;
+  return options&&typeof options==='object'&&!Array.isArray(options)?options:{};
+}
+export function parkedEnabled(block){
+  const options=parkedOptions(block);
+  return options.enabled!==false&&typeof options.entity==='string'&&options.entity.trim()!=='';
+}
+const parkedState=(states,id)=>id?states?.[id]:undefined;
+const parkedNumber=(states,id)=>{
+  const state=parkedState(states,id);
+  return !state||['unknown','unavailable'].includes(state.state)?null:number(state.state);
+};
+const parkedAttr=(states,id,name)=>{
+  const value=parkedState(states,id)?.attributes?.[name];
+  return value===undefined||value===null||['unknown','unavailable'].includes(value)?null:number(value);
+};
+function parkedEnergyKwh(states,id){
+  const value=parkedNumber(states,id);
+  if(value===null||value<0)return undefined;
+  const unit=parkedState(states,id)?.attributes?.unit_of_measurement;
+  if(unit==='Wh')return value/1000;
+  if(unit==='MWh')return value*1000;
+  return value;
+}
+export function parkedSinceMs(block,states){
+  const raw=parkedState(states,parkedOptions(block).parked_since_entity)?.state;
+  if(raw===undefined||raw===null||['unknown','unavailable',''].includes(String(raw).trim()))return undefined;
+  const numeric=number(raw);
+  const ms=numeric!==null?(numeric>=1e12?numeric:numeric>=1e9?numeric*1000:NaN)
+    :Date.parse(String(raw).trim().replace(' ','T'));
+  return Number.isFinite(ms)?ms:undefined;
+}
+function parkedHours(block,states,now){
+  const options=parkedOptions(block);
+  const duration=parkedState(states,options.parked_duration_entity);
+  if(duration&&!['unknown','unavailable'].includes(duration.state)){
+    const clock=String(duration.state).trim().match(/^(-?\d+):([0-5]?\d)(?::([0-5]?\d))?$/);
+    let hours;
+    if(clock)hours=Number(clock[1])+Number(clock[2])/60+Number(clock[3]??0)/3600;
+    else{
+      const value=number(duration.state),unit=duration.attributes?.unit_of_measurement;
+      const scale={s:1/3600,sec:1/3600,seconds:1/3600,min:1/60,mins:1/60,minutes:1/60,h:1,hr:1,hours:1,d:24,days:24}[unit];
+      // A unit-less numeric duration is read as hours (documented in README).
+      hours=value===null?NaN:value*(scale??1);
+    }
+    if(Number.isFinite(hours)&&hours>0&&hours<=24*31)return hours;
+  }
+  const since=parkedSinceMs(block,states);
+  if(since!==undefined&&since<=now){
+    const hours=(now-since)/3600000;
+    if(hours>0&&hours<=24*31)return hours;
+  }
+  return undefined;
+}
+export function parkedConsumption(block,sources,states,now=Date.now()){
+  if(!parkedEnabled(block))return null;
+  const options=parkedOptions(block),entity=options.entity;
+  const todayKwh=parkedEnergyKwh(states,entity);
+  const yesterdayKwh=options.yesterday_entity
+    ?parkedEnergyKwh(states,options.yesterday_entity)
+    :(()=>{const value=parkedAttr(states,entity,'yesterday_kwh');return value!==null&&value>=0?value:undefined;})();
+  const soc=id=>{const value=parkedNumber(states,id);return value!==null&&value>=0&&value<=100?value:undefined;};
+  const currentSoc=soc(options.soc_entity||sources?.level);
+  const configuredInitial=soc(options.initial_soc_entity);
+  const attrDrop=parkedAttr(states,entity,'soc_drop_percent_today');
+  let socDrop=attrDrop!==null&&attrDrop>=0&&attrDrop<=100?attrDrop:undefined;
+  if(socDrop===undefined&&configuredInitial!==undefined&&currentSoc!==undefined&&configuredInitial>=currentSoc)
+    socDrop=configuredInitial-currentSoc;
+  const initialSoc=configuredInitial
+    ??(currentSoc!==undefined&&socDrop!==undefined&&currentSoc+socDrop<=100?currentSoc+socDrop:undefined);
+  const hours=parkedHours(block,states,now);
+  // Phantom power needs a meaningful parked period; below 15 minutes the
+  // estimate would be noise, so it (and the 24 h equivalent) is omitted.
+  const phantomW=todayKwh!==undefined&&hours!==undefined&&hours>=0.25?todayKwh*1000/hours:undefined;
+  let wakeups=parkedNumber(states,options.wakeups_entity);
+  if(wakeups===null){
+    for(const name of ['wake_count_today','wake_count','wakeups_today','wakeups','despertares']){
+      wakeups=parkedAttr(states,entity,name);
+      if(wakeups!==null)break;
+    }
+  }
+  return {
+    entity,todayKwh,yesterdayKwh,parkedHours:hours,initialSoc,currentSoc,socDrop,
+    phantomW,per24hKwh:phantomW!==undefined?phantomW*24/1000:undefined,
+    wakeups:wakeups!==null&&wakeups>=0?Math.round(wakeups):undefined,
+    showChart:options.show_chart!==false,
+    position:['before_modes','before_limits'].includes(options.position)?options.position:'bottom'
+  };
+}
+export function parkedChartEntity(block,sources){
+  const options=parkedOptions(block);
+  return options.soc_entity||sources?.level||options.entity;
+}
+// History window for the chart: since parking started when that is known
+// and recent, otherwise the configured number of hours (default 24).
+export function parkedChartRequest(block,sources,states,now=Date.now()){
+  if(!parkedEnabled(block)||parkedOptions(block).show_chart===false)return null;
+  const entity=parkedChartEntity(block,sources);
+  if(!entity)return null;
+  const since=parkedSinceMs(block,states);
+  if(since!==undefined&&since<now&&now-since<=7*86400000)return {entity,startMs:since};
+  const hours=number(parkedOptions(block).chart_hours);
+  // Bucket the window start to 5 minutes: an exact "now" start changes on
+  // every state update, which refetched history and re-rendered the card
+  // constantly (and could resurrect the open section while closing it).
+  const startMs=Math.floor((now-(hours!==null&&hours>0?Math.min(hours,168):24)*3600000)/300000)*300000;
+  return {entity,startMs};
+}
+function parkedDurationText(hours,lang){
+  const minutes=Math.round(hours*60);
+  if(minutes<60)return format(minutes,0,lang)+' min';
+  const days=Math.floor(minutes/1440),rest=minutes-days*1440;
+  const parts=[days?format(days,0,lang)+' d':'',Math.floor(rest/60)?format(Math.floor(rest/60),0,lang)+' h':'',rest%60?format(rest%60,0,lang)+' min':''].filter(Boolean);
+  return parts.join(' ')||format(0,0,lang)+' min';
+}
+function parkedChart(card,block,data){
+  const entry=card._parkedHistory?.get(block.id);
+  const points=(entry?.points??[]).filter(point=>Number.isFinite(point.time)&&Number.isFinite(point.value));
+  if(points.length<2)
+    return `<p class="parked-note" role="status">${escape(card.t(entry?.loading?'Cargando historial…':'Sin datos de historial para el gráfico.'))}</p>`;
+  const step=Math.ceil(points.length/200);
+  const sampled=points.filter((_,index)=>index%step===0||index===points.length-1);
+  const values=sampled.map(point=>point.value);
+  let min=Math.min(...values),max=Math.max(...values);
+  if(max-min<1){const mid=(max+min)/2;min=mid-0.5;max=mid+0.5;}
+  const start=sampled[0].time,end=sampled.at(-1).time,span=Math.max(1,end-start);
+  const coords=sampled.map(point=>`${(8+(point.time-start)/span*304).toFixed(1)},${(78-(point.value-min)/(max-min)*68).toFixed(1)}`).join(' ');
+  const unit=entry.unit??'%';
+  const label=escape(card.t('Evolución de la batería'));
+  return `<figure class="parked-chart"><figcaption>${label}</figcaption>
+    <svg viewBox="0 0 320 88" role="img" aria-label="${label}: ${escape(format(values[0],0,card.lang))} ${escape(unit)} – ${escape(format(values.at(-1),0,card.lang))} ${escape(unit)}">
+    <polyline points="${coords}" fill="none" stroke="var(--primary-color)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    <div class="parked-chart-axis"><span>${escape(format(max,Number.isInteger(max)?0:1,card.lang))} ${escape(unit)}</span><span>${escape(format(min,Number.isInteger(min)?0:1,card.lang))} ${escape(unit)}</span></div></figure>`;
+}
+export function renderParkedConsumption(card,block,sources){
+  const data=parkedConsumption(block,sources,card.state);
+  if(!data)return '';
+  const t=label=>escape(card.t(label));
+  const kwh=value=>format(value,2,card.lang)+' kWh';
+  const pct=value=>format(value,Number.isInteger(value)?0:1,card.lang)+' %';
+  const summary=data.todayKwh!==undefined?kwh(data.todayKwh):t('Sin datos');
+  const row=(label,value)=>value===undefined?'':`<div class="parked-row"><span>${t(label)}</span><strong>${escape(value)}</strong></div>`;
+  const rows=[
+    row('Energía perdida estimada hoy',data.todayKwh!==undefined?kwh(data.todayKwh):undefined),
+    row('Energía perdida estimada ayer',data.yesterdayKwh!==undefined?kwh(data.yesterdayKwh):undefined),
+    row('Tiempo estacionado',data.parkedHours!==undefined?parkedDurationText(data.parkedHours,card.lang):undefined),
+    row('Batería inicial',data.initialSoc!==undefined?pct(data.initialSoc):undefined),
+    row('Batería actual',data.currentSoc!==undefined?pct(data.currentSoc):undefined),
+    row('Batería perdida',data.socDrop!==undefined?pct(data.socDrop):undefined),
+    row('Consumo fantasma estimado',data.phantomW!==undefined?format(data.phantomW,data.phantomW>=10?0:1,card.lang)+' W':undefined),
+    row('Pérdida equivalente en 24 horas',data.per24hKwh!==undefined?kwh(data.per24hKwh):undefined),
+    row('Despertares del vehículo',data.wakeups!==undefined?format(data.wakeups,0,card.lang):undefined)
+  ].join('');
+  return `<details class="parked-consumption" data-parked-consumption="${escape(block.id)}"${card._parkedOpen?.has(block.id)?' open':''}>
+    <summary><span>${t('Consumo en estacionamiento')}</span><span class="parked-summary">${t('Energía perdida estimada')}: <strong>${escape(summary)}</strong></span></summary>
+    <div class="parked-body">${rows}${data.showChart?parkedChart(card,block,data):''}
+    <p class="parked-note">${t('Estimación según el sensor configurado. El acumulado de hoy puede incluir varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma.')}</p></div>
+  </details>`;
+}
+
 export function renderBattery(card,block,sources,renderSection){
   const t=label=>escape(card.t(label)),state=card.state;
   const reading=(id,decimals)=>escape(stateText(state[id],{decimals},card.lang));
@@ -101,6 +270,9 @@ export function renderBattery(card,block,sources,renderSection){
   const liveLabel=charging?'Cargando':connected?'Conectado':connector==='off'?'Desconectado':'Sin datos';
   const pct=level===null?'—':format(level,0,card.lang)+' %';
   const heatButton=(op,icon,label)=>`<button type="button" data-battery-heat="${op}" ${batteryPreheatAction(block,card._hass,op)?'':'disabled'}><ha-icon icon="mdi:${icon}"></ha-icon>${t(label)}</button>`;
+  const parked=renderParkedConsumption(card,block,sources);
+  const parkedPosition=parkedOptions(block).position;
+  const parkedAt=slot=>parked&&(parkedPosition===slot||(slot==='bottom'&&!['before_modes','before_limits'].includes(parkedPosition)))?parked:'';
   return `<div class="battery-panel">
     <div class="battery-metrics">
       ${metric(sources.range,'road-variant','Autonomía')}
@@ -124,10 +296,13 @@ export function renderBattery(card,block,sources,renderSection){
       ${summary.energy!==undefined?`<span>${t('Tope de energía')} <strong>${format(summary.energy,Number.isInteger(summary.energy)?0:2,card.lang)} kWh</strong></span>`:''}
       ${wait?`<span><ha-icon icon="mdi:timer-outline"></ha-icon>${escape(wait)}</span>`:''}
     </div>`:''}
+    ${parkedAt('before_modes')}
     ${block.fields?.length?card.controls(block,true):''}
+    ${parkedAt('before_limits')}
     ${limitControls?`<div class="battery-adjustments">
       ${limitControls?`<div class="battery-limits">${renderSection(limitControls)}</div>`:''}
     </div>`:''}
+    ${parkedAt('bottom')}
   </div>`;
 }
 
@@ -196,4 +371,18 @@ export const batteryStyles=`
 .battery-adjustments .limit-row+.limit-row{border-top:1px solid var(--divider-color);padding-top:3px}
 @container (min-width:440px){.battery-adjustments .charge-limits{grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px}.battery-adjustments .limit-row+.limit-row{border-top:0;padding-top:0}.battery-power{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}}
 @container (min-width:540px){.battery-top:has(.battery-preheat){grid-template-columns:minmax(0,2.6fr) minmax(0,1fr)}}
+.parked-consumption{border-top:1px solid var(--divider-color);padding-top:6px}
+.parked-consumption summary{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;cursor:pointer;min-height:32px;padding:4px 2px;font-weight:600}
+.parked-consumption summary:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+.parked-summary{color:var(--secondary-text-color);font-size:12px;font-weight:400}
+.parked-summary strong{color:var(--primary-text-color);font-size:13px}
+.parked-body{display:grid;gap:2px;padding:2px 2px 4px}
+.parked-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:2px 0;font-size:13px}
+.parked-row span{color:var(--secondary-text-color)}
+.parked-row strong{color:var(--primary-text-color);font-variant-numeric:tabular-nums;text-align:end}
+.parked-chart{margin:6px 0 2px}
+.parked-chart figcaption{color:var(--secondary-text-color);font-size:12px;margin-bottom:2px}
+.parked-chart svg{display:block;width:100%;height:auto}
+.parked-chart-axis{display:flex;justify-content:space-between;color:var(--secondary-text-color);font-size:11px}
+.parked-note{margin:4px 0 0;color:var(--secondary-text-color);font-size:11px;line-height:1.4}
 `;
