@@ -85,6 +85,8 @@ En HACS o Marketplace, actualiza VE Builder Card a `v1.10.1` y recarga el panel.
 
 Batería puede incluir un apartado desplegable **Consumo en estacionamiento** con la energía estimada perdida mientras el vehículo está estacionado. Cerrado muestra siempre la pérdida estimada de hoy; abierto añade la de ayer, el tiempo estacionado, el porcentaje de batería inicial, actual y perdido, el consumo fantasma estimado en vatios, la pérdida equivalente en 24 horas, los despertares del vehículo y un gráfico de evolución de la batería, cada dato solo si está disponible, nunca como un cero ficticio. El apartado conserva su estado abierto o cerrado cuando Home Assistant actualiza los sensores.
 
+<img src="assets/screenshots/parked-consumption-112-es.svg" alt="Apartado Consumo en estacionamiento en Home Assistant" width="420">
+
 Actívalo en el editor visual, en Batería → **Consumo en estacionamiento**, o en YAML. Funciona con cualquier marca o integración que ofrezca un sensor de energía perdida en estacionamiento (kWh; Wh y MWh se convierten). Las demás entidades son opcionales:
 
 ```yaml
