@@ -81,6 +81,30 @@ Para XPengTK 0.6.49, activa **Mostrar precalentamiento** y selecciona el sensor 
 
 En HACS o Marketplace, actualiza VE Builder Card a `v1.10.1` y recarga el panel. Si utilizas una beta, selecciona la versión estable en **Volver a descargar**.
 
+#### Consumo en estacionamiento
+
+Batería puede incluir un apartado desplegable **Consumo en estacionamiento** con la energía estimada perdida mientras el vehículo está estacionado. Cerrado muestra siempre la pérdida estimada de hoy; abierto añade la de ayer, el tiempo estacionado, el porcentaje de batería inicial, actual y perdido, el consumo fantasma estimado en vatios, la pérdida equivalente en 24 horas, los despertares del vehículo y un gráfico de evolución de la batería, cada dato solo si está disponible, nunca como un cero ficticio. El apartado conserva su estado abierto o cerrado cuando Home Assistant actualiza los sensores.
+
+Actívalo en el editor visual, en Batería → **Consumo en estacionamiento**, o en YAML. Funciona con cualquier marca o integración que ofrezca un sensor de energía perdida en estacionamiento (kWh; Wh y MWh se convierten). Las demás entidades son opcionales:
+
+```yaml
+battery:
+  parked:
+    enabled: true
+    entity: sensor.consumo_estacionado        # energía estimada perdida hoy
+    yesterday_entity: sensor.consumo_ayer     # opcional; o atributo yesterday_kwh
+    soc_entity: sensor.nivel_bateria          # opcional; por defecto, el nivel de Batería
+    initial_soc_entity: sensor.bateria_inicio # opcional
+    parked_since_entity: sensor.estacionado_desde # opcional, fecha y hora
+    parked_duration_entity: sensor.tiempo_estacionado # opcional; sin unidad = horas
+    wakeups_entity: counter.despertares       # opcional, contador
+    show_chart: true
+    chart_hours: 24
+    position: bottom  # before_modes | before_limits | bottom
+```
+
+Con XPengTK 0.7.13 o posterior, selecciona su sensor `parked_consumption`: la tarjeta reutiliza sus atributos nativos `yesterday_kwh` y `soc_drop_percent_today` sin recalcularlos. XPengTK no ofrece un contador nativo de despertares, así que solo aparecen si configuras una entidad contador (o tu sensor expone un atributo `wake_count`). El consumo fantasma y el equivalente en 24 horas son estimaciones a partir de la pérdida de hoy y del tiempo estacionado configurado, por lo que solo se muestran si una entidad de inicio o de duración aporta al menos 15 minutos; el acumulado de hoy puede abarcar varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma. El gráfico usa el historial de Home Assistant del nivel de batería desde el inicio del estacionamiento o, en su defecto, las últimas `chart_hours` horas (24 por defecto). Arrastra el asa de seis puntos del apartado en el editor —o usa Alt + flechas, o el selector **Posición del apartado**— para situarlo antes de los modos de carga, antes de los límites o al final de Batería. Las configuraciones existentes no cambian hasta que activas el apartado.
+
 ## Instalar desde el Marketplace
 
 VE Builder Card está en el catálogo predeterminado del Marketplace, integrado en Home Assistant desde la versión 2026.11.
