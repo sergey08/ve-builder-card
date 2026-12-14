@@ -138,6 +138,11 @@ test('chart window follows parking start, then configured hours',()=>{
   assert.deepEqual(parkedChartRequest(block,{},{},NOW),{entity:'sensor.parked',startMs:NOW-48*3600000});
   block.battery.parked.show_chart=false;
   assert.equal(parkedChartRequest(block,{},{},NOW),null);
+  // The window start is bucketed so sensor updates do not refetch history
+  // and re-render the card on every state change.
+  delete block.battery.parked.show_chart;
+  assert.equal(parkedChartRequest(block,{},{},NOW+60000).startMs,
+    parkedChartRequest(block,{},{},NOW+240000).startMs);
 });
 
 test('section position slots place it inside Battery as configured',()=>{
@@ -158,7 +163,9 @@ test('open state survives sensor updates in the distributed bundle',()=>{
   execFileSync(process.execPath,['scripts/build.mjs']);
   const registry=new Map();
   class Element{attachShadow(){
-    const details={dataset:{parkedConsumption:'bat'},open:false,handlers:{},
+    const summary={handlers:{},addEventListener(event,fn){this.handlers[event]=fn;}};
+    const details={dataset:{parkedConsumption:'bat'},open:false,handlers:{},summary,
+      querySelector:()=>summary,
       addEventListener(event,fn){this.handlers[event]=fn;}};
     this.shadowRoot={innerHTML:'',details,
       querySelector:()=>null,
@@ -183,6 +190,12 @@ test('open state survives sensor updates in the distributed bundle',()=>{
   card.hass=hass('2.750');
   assert.match(card.shadowRoot.innerHTML,/data-parked-consumption="bat" open>/);
   assert.match(card.shadowRoot.innerHTML,/2,75 kWh/);
+  // Closing records the intent on summary click, so a sensor update that
+  // re-renders before the async toggle event cannot reopen the section.
+  details.summary.handlers.click();
+  card.hass=hass('2.800');
+  assert.match(card.shadowRoot.innerHTML,/data-parked-consumption="bat">/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML,/data-parked-consumption="bat" open>/);
 });
 
 test('editor reorder handle stores the section position',async()=>{

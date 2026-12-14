@@ -761,11 +761,22 @@ export class VEBuilderCard extends HTMLElement {
       if(details.open)this._chargeOptionsOpen.add(details.dataset.chargeOptions);
       else this._chargeOptionsOpen.delete(details.dataset.chargeOptions);
     }));
-    this.shadowRoot.querySelectorAll('[data-parked-consumption]').forEach(details=>details.addEventListener('toggle',()=>{
-      this._parkedOpen??=new Set();
-      if(details.open)this._parkedOpen.add(details.dataset.parkedConsumption);
-      else this._parkedOpen.delete(details.dataset.parkedConsumption);
-    }));
+    this.shadowRoot.querySelectorAll('[data-parked-consumption]').forEach(details=>{
+      const remember=()=>{
+        this._parkedOpen??=new Set();
+        if(details.open)this._parkedOpen.add(details.dataset.parkedConsumption);
+        else this._parkedOpen.delete(details.dataset.parkedConsumption);
+      };
+      details.addEventListener('toggle',remember);
+      // Record the intent on summary click, before the async toggle event:
+      // a sensor update re-rendering in between must not reopen a section
+      // the user just closed (or close one they just opened).
+      details.querySelector('summary')?.addEventListener('click',()=>{
+        this._parkedOpen??=new Set();
+        if(details.open)this._parkedOpen.delete(details.dataset.parkedConsumption);
+        else this._parkedOpen.add(details.dataset.parkedConsumption);
+      });
+    });
     this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
       this._recentChargeLimits??=new Map();
       this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));

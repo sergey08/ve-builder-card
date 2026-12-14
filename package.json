@@ -1,6 +1,6 @@
 {
   "name": "ve-builder-card",
-  "version": "1.12.0-beta.1",
+  "version": "1.12.0-beta.2",
   "private": true,
   "description": "Configurable Home Assistant vehicle cards with charging, costs and statistics.",
   "type": "module",

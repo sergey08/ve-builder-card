@@ -184,7 +184,11 @@ export function parkedChartRequest(block,sources,states,now=Date.now()){
   const since=parkedSinceMs(block,states);
   if(since!==undefined&&since<now&&now-since<=7*86400000)return {entity,startMs:since};
   const hours=number(parkedOptions(block).chart_hours);
-  return {entity,startMs:now-(hours!==null&&hours>0?Math.min(hours,168):24)*3600000};
+  // Bucket the window start to 5 minutes: an exact "now" start changes on
+  // every state update, which refetched history and re-rendered the card
+  // constantly (and could resurrect the open section while closing it).
+  const startMs=Math.floor((now-(hours!==null&&hours>0?Math.min(hours,168):24)*3600000)/300000)*300000;
+  return {entity,startMs};
 }
 function parkedDurationText(hours,lang){
   const minutes=Math.round(hours*60);

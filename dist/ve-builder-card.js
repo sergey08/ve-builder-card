@@ -2645,7 +2645,7 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.12.0-beta.1';
+const VERSION = '1.12.0-beta.2';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -3886,7 +3886,11 @@ function parkedChartRequest(block,sources,states,now=Date.now()){
   const since=parkedSinceMs(block,states);
   if(since!==undefined&&since<now&&now-since<=7*86400000)return {entity,startMs:since};
   const hours=number(parkedOptions(block).chart_hours);
-  return {entity,startMs:now-(hours!==null&&hours>0?Math.min(hours,168):24)*3600000};
+  // Bucket the window start to 5 minutes: an exact "now" start changes on
+  // every state update, which refetched history and re-rendered the card
+  // constantly (and could resurrect the open section while closing it).
+  const startMs=Math.floor((now-(hours!==null&&hours>0?Math.min(hours,168):24)*3600000)/300000)*300000;
+  return {entity,startMs};
 }
 function parkedDurationText(hours,lang){
   const minutes=Math.round(hours*60);
@@ -4879,11 +4883,22 @@ class VEBuilderCard extends HTMLElement {
       if(details.open)this._chargeOptionsOpen.add(details.dataset.chargeOptions);
       else this._chargeOptionsOpen.delete(details.dataset.chargeOptions);
     }));
-    this.shadowRoot.querySelectorAll('[data-parked-consumption]').forEach(details=>details.addEventListener('toggle',()=>{
-      this._parkedOpen??=new Set();
-      if(details.open)this._parkedOpen.add(details.dataset.parkedConsumption);
-      else this._parkedOpen.delete(details.dataset.parkedConsumption);
-    }));
+    this.shadowRoot.querySelectorAll('[data-parked-consumption]').forEach(details=>{
+      const remember=()=>{
+        this._parkedOpen??=new Set();
+        if(details.open)this._parkedOpen.add(details.dataset.parkedConsumption);
+        else this._parkedOpen.delete(details.dataset.parkedConsumption);
+      };
+      details.addEventListener('toggle',remember);
+      // Record the intent on summary click, before the async toggle event:
+      // a sensor update re-rendering in between must not reopen a section
+      // the user just closed (or close one they just opened).
+      details.querySelector('summary')?.addEventListener('click',()=>{
+        this._parkedOpen??=new Set();
+        if(details.open)this._parkedOpen.delete(details.dataset.parkedConsumption);
+        else this._parkedOpen.add(details.dataset.parkedConsumption);
+      });
+    });
     this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
       this._recentChargeLimits??=new Map();
       this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));
