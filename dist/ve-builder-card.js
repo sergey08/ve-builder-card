@@ -2676,7 +2676,17 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.14.0';
+for(const [key,labels] of Object.entries({
+  'Tiempo estacionado (estimado)':['Time parked (estimated)','Tempo estacionado (estimado)','Temps stationné (estimé)','Standzeit (geschätzt)','Tempo di sosta (stimato)','Parkeertijd (geschat)'],
+  'Odómetro (opcional)':['Odometer (optional)','Odómetro (opcional)','Compteur kilométrique (optionnel)','Kilometerzähler (optional)','Contachilometri (opzionale)','Kilometerteller (optioneel)'],
+  'Hoy se han recorrido {distance}: parte de esta pérdida puede ser conducción mal atribuida por la integración.':['{distance} driven today: part of this loss may be driving misattributed by the integration.','Hoje foram percorridos {distance}: parte desta perda pode ser condução mal atribuída pela integração.','{distance} parcourus aujourd’hui : une partie de cette perte peut être de la conduite mal attribuée par l’intégration.','Heute wurden {distance} gefahren: Ein Teil dieses Verlusts kann von der Integration falsch zugeordnete Fahrt sein.','Oggi sono stati percorsi {distance}: parte di questa perdita può essere guida attribuita per errore dall’integrazione.','Vandaag is {distance} gereden: een deel van dit verlies kan door de integratie verkeerd toegeschreven rijden zijn.'],
+  'Elige un sensor de energía perdida mientras el vehículo está estacionado (kWh). Los demás sensores son opcionales: con odómetro o marcha se avisa si hoy se ha conducido y se estima el tiempo estacionado para el consumo fantasma en W; los despertares solo se muestran si tu integración ofrece un contador. Funciona con cualquier marca.':['Choose a sensor for energy lost while parked (kWh). The other sensors are optional: with an odometer or gear sensor, driving today is flagged and parked time is estimated for phantom drain in W; wake-ups are only shown if your integration provides a counter. Works with any brand.','Escolha um sensor de energia perdida enquanto o veículo está estacionado (kWh). Os restantes sensores são opcionais: com odómetro ou marcha avisa-se se hoje se conduziu e estima-se o tempo estacionado para o consumo fantasma em W; os despertares só aparecem se a sua integração oferecer um contador. Funciona com qualquer marca.','Choisissez un capteur d’énergie perdue pendant le stationnement (kWh). Les autres capteurs sont optionnels : avec un compteur kilométrique ou un capteur de rapport, la conduite du jour est signalée et le temps stationné est estimé pour la consommation fantôme en W ; les réveils ne s’affichent que si votre intégration fournit un compteur. Fonctionne avec toutes les marques.','Wähle einen Sensor für den Energieverlust im Stand (kWh). Die übrigen Sensoren sind optional: Mit Kilometerzähler oder Gangsensor wird heutiges Fahren markiert und die Standzeit für den Phantomverbrauch in W geschätzt; Aufwachvorgänge erscheinen nur, wenn deine Integration einen Zähler bietet. Funktioniert mit jeder Marke.','Scegli un sensore di energia persa durante la sosta (kWh). Gli altri sensori sono opzionali: con contachilometri o sensore di marcia si segnala la guida di oggi e si stima il tempo di sosta per il consumo fantasma in W; i risvegli appaiono solo se l’integrazione offre un contatore. Funziona con qualsiasi marca.','Kies een sensor voor energieverlies tijdens parkeren (kWh). De andere sensoren zijn optioneel: met kilometerteller of versnellingssensor wordt rijden vandaag gemarkeerd en parkeertijd geschat voor sluipverbruik in W; ontwakingen verschijnen alleen als je integratie een teller biedt. Werkt met elk merk.']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}
+
+const VERSION = '1.15.0';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -3468,6 +3478,8 @@ class VEBuilderEditor extends HTMLElement {
       parked_since_entity:'Inicio del estacionamiento (opcional)',
       parked_duration_entity:'Tiempo estacionado (opcional)',
       wakeups_entity:'Contador de despertares (opcional)',
+      odometer_entity:'Odómetro (opcional)',
+      shift_entity:'Sensor de marcha (opcional)',
       history_days:'Días de histórico diario',
       position:'Posición del apartado'
     };
@@ -3486,12 +3498,14 @@ class VEBuilderEditor extends HTMLElement {
       entity('parked_since_entity',['sensor','input_datetime']),
       entity('parked_duration_entity',['sensor','input_number']),
       entity('wakeups_entity',['sensor','counter','input_number']),
+      entity('odometer_entity','sensor'),
+      entity('shift_entity',['sensor','select']),
       numeric('history_days',0,30),
       select('position',{before_modes:'Antes de los modos de carga',before_limits:'Antes de los límites de carga',bottom:'Al final de Batería'})
     ],update);
     form.computeLabel=field=>this.t(labels[field.name]);
     const hint=document.createElement('p');hint.className='muted';
-    hint.textContent=this.t('Elige un sensor de energía perdida mientras el vehículo está estacionado (kWh). Los demás sensores son opcionales: sin tiempo estacionado no se estima el consumo fantasma en W, y los despertares solo se muestran si tu integración ofrece un contador. Funciona con cualquier marca.');
+    hint.textContent=this.t('Elige un sensor de energía perdida mientras el vehículo está estacionado (kWh). Los demás sensores son opcionales: con odómetro o marcha se avisa si hoy se ha conducido y se estima el tiempo estacionado para el consumo fantasma en W; los despertares solo se muestran si tu integración ofrece un contador. Funciona con cualquier marca.');
     panel.append(hint);
     return panel;
   }
@@ -3842,7 +3856,7 @@ function batteryChargeSummary(sources,vehicleEntity,states){
 // block: block.battery.parked = {enabled, entity, yesterday_entity,
 // soc_entity, initial_soc_entity, parked_since_entity,
 // parked_duration_entity, wakeups_entity, soh_entity,
-// position}. It works with any integration that exposes a parked-energy
+// odometer_entity, shift_entity, position}. It works with any integration that exposes a parked-energy
 // sensor (kWh, optionally Wh/MWh). Native attributes are preferred over
 // derived values (e.g. XPengTK yesterday_kwh / soc_drop_percent_today);
 // anything unavailable is omitted instead of shown as a fictitious zero.
@@ -3911,7 +3925,104 @@ function parkedHours(block,states,now){
   }
   return undefined;
 }
-function parkedConsumption(block,sources,states,now=Date.now()){
+
+// --- Today's driving / derived parked time from Recorder history ---
+// Some integrations misattribute driving to parked consumption when
+// their vehicle-mode sensor never leaves standby, and many expose no
+// parked-time source at all. With an odometer and/or gear sensor the
+// card can warn about kilometres driven today and derive today's
+// parked time, excluding driving (and charging, when the Battery
+// block already knows a charging entity).
+const parkedReadings=rows=>(rows??[]).map(row=>{
+  const timestamp=row.lu??row.last_updated;
+  return {state:row.s??row.state,time:typeof timestamp==='number'?timestamp*1000:Date.parse(timestamp)};
+}).filter(row=>Number.isFinite(row.time)).sort((a,b)=>a.time-b.time);
+const PARKED_GEAR=['p','park','parked'];
+const PARKED_DRIVING=['d','r','drive','driving','forward','reverse','sport'];
+// Intervals where `active(state)` holds, clipped to [start,end]. The
+// state before the first reading is taken from that reading: history
+// responses normally include the state at the window start.
+function parkedActiveIntervals(rows,start,end,active){
+  const readings=parkedReadings(rows);
+  if(!readings.length)return [];
+  const intervals=[];
+  let state=readings[0].state,from=start;
+  for(const row of readings){
+    if(row.time<=start){state=row.state;continue;}
+    if(row.time>=end)break;
+    if(active(state))intervals.push([from,row.time]);
+    state=row.state;from=row.time;
+  }
+  if(active(state))intervals.push([from,end]);
+  return intervals;
+}
+function parkedBusyMs(intervals,start,end){
+  const clipped=intervals.map(([a,b])=>[Math.max(a,start),Math.min(b,end)])
+    .filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+  let total=0,from=null,to=null;
+  for(const [a,b] of clipped){
+    if(from===null){from=a;to=b;}
+    else if(a<=to)to=Math.max(to,b);
+    else{total+=to-from;from=a;to=b;}
+  }
+  if(from!==null)total+=to-from;
+  return total;
+}
+function parkedTodayFromHistory(history,options={},window={},extra={}){
+  const start=window.start,end=window.end;
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return {};
+  const odometer=parkedReadings(history?.[options.odometer_entity])
+    .map(row=>({value:number(row.state),time:row.time})).filter(row=>row.value!==null);
+  const shiftRows=history?.[options.shift_entity];
+  const hasShift=parkedReadings(shiftRows).length>0;
+  if(!odometer.length&&!hasShift)return {};
+  // Distance driven today: sum of positive odometer increments after
+  // local midnight, from the last reading at or before it.
+  let drivenDistance,drivingIntervals=[];
+  if(odometer.length){
+    let previous=odometer.filter(row=>row.time<=start).at(-1)??odometer[0];
+    let distance=0;
+    for(const row of odometer){
+      if(row.time<=start||row.time>end)continue;
+      if(row.value>previous.value){
+        distance+=row.value-previous.value;
+        // The increment happened somewhere since the previous
+        // reading; cap the driving interval at 30 minutes ending at
+        // this reading so a sparse odometer does not turn a long
+        // park into driving time.
+        drivingIntervals.push([Math.max(previous.time,row.time-30*60000),row.time]);
+      }
+      if(row.value>=previous.value)previous=row;
+    }
+    drivenDistance=distance;
+  }
+  const busy=[...drivingIntervals];
+  if(hasShift){
+    // Anything that is not P (including unknown states) is not
+    // counted as parked.
+    busy.push(...parkedActiveIntervals(shiftRows,start,end,
+      state=>!PARKED_GEAR.includes(String(state??'').trim().toLowerCase())));
+  }
+  if(extra.charging_entity){
+    const wanted=String(extra.charging_value??'on').toLowerCase();
+    busy.push(...parkedActiveIntervals(history?.[extra.charging_entity],start,end,
+      state=>String(state??'').trim().toLowerCase()===wanted));
+  }
+  const parkedMs=Math.max(0,(end-start)-parkedBusyMs(busy,start,end));
+  return {
+    drivenDistance,
+    drivenUnit:extra.odometer_unit||'km',
+    derivedHours:parkedMs>0?parkedMs/3600000:undefined
+  };
+}
+function parkedDrivenWarning(today){
+  if(!today||today.drivenDistance===undefined)return undefined;
+  // Threshold in the odometer's own unit: 0.5 km, or the mile
+  // equivalent when the sensor reports miles.
+  const threshold=String(today.drivenUnit).toLowerCase().startsWith('mi')?0.3:0.5;
+  return today.drivenDistance>threshold?today:undefined;
+}
+function parkedConsumption(block,sources,states,now=Date.now(),today=undefined){
   if(!parkedEnabled(block))return null;
   const options=parkedOptions(block),entity=options.entity;
   const todayKwh=parkedEnergyKwh(states,entity);
@@ -3927,7 +4038,11 @@ function parkedConsumption(block,sources,states,now=Date.now()){
     socDrop=configuredInitial-currentSoc;
   const initialSoc=configuredInitial
     ??(currentSoc!==undefined&&socDrop!==undefined&&currentSoc+socDrop<=100?currentSoc+socDrop:undefined);
-  const hours=parkedHours(block,states,now);
+  const explicitHours=parkedHours(block,states,now);
+  // An explicitly configured parked-time source always wins; the
+  // history-derived estimate only fills the gap.
+  const derived=explicitHours===undefined&&today?.derivedHours>0;
+  const hours=derived?today.derivedHours:explicitHours;
   // Phantom power needs a meaningful parked period; below 15 minutes the
   // estimate would be noise, so it (and the 24 h equivalent) is omitted.
   const phantomW=todayKwh!==undefined&&hours!==undefined&&hours>=0.25?todayKwh*1000/hours:undefined;
@@ -3943,6 +4058,7 @@ function parkedConsumption(block,sources,states,now=Date.now()){
     phantomW,per24hKwh:phantomW!==undefined?phantomW*24/1000:undefined,
     wakeups:wakeups!==null&&wakeups>=0?Math.round(wakeups):undefined,
     soh:soc(options.soh_entity),historyDays:parkedHistoryDays(block),
+    parkedDerived:!!derived,drivenWarning:parkedDrivenWarning(today),
     position:['before_modes','before_limits'].includes(options.position)?options.position:'bottom'
   };
 }
@@ -3973,7 +4089,7 @@ function parkedDaily(card,block,data){
     <div class="parked-days" role="img" aria-label="${escape(card.t('Histórico diario'))}">${bars}</div>${averageRow}</figure>`;
 }
 function renderParkedConsumption(card,block,sources){
-  const data=parkedConsumption(block,sources,card.state);
+  const data=parkedConsumption(block,sources,card.state,Date.now(),card._parkedToday?.get(block.id)?.today);
   if(!data)return '';
   const t=label=>escape(card.t(label));
   const kwh=value=>format(value,2,card.lang)+' kWh';
@@ -3983,7 +4099,7 @@ function renderParkedConsumption(card,block,sources){
   const rows=[
     row('Energía perdida estimada hoy',data.todayKwh!==undefined?kwh(data.todayKwh):undefined),
     row('Energía perdida estimada ayer',data.yesterdayKwh!==undefined?kwh(data.yesterdayKwh):undefined),
-    row('Tiempo estacionado',data.parkedHours!==undefined?parkedDurationText(data.parkedHours,card.lang):undefined),
+    row(data.parkedDerived?'Tiempo estacionado (estimado)':'Tiempo estacionado',data.parkedHours!==undefined?parkedDurationText(data.parkedHours,card.lang):undefined),
     row('Batería inicial',data.initialSoc!==undefined?pct(data.initialSoc):undefined),
     row('Batería actual',data.currentSoc!==undefined?pct(data.currentSoc):undefined),
     row('Batería perdida',data.socDrop!==undefined?pct(data.socDrop):undefined),
@@ -3991,9 +4107,10 @@ function renderParkedConsumption(card,block,sources){
     row('Pérdida equivalente en 24 horas',data.per24hKwh!==undefined?kwh(data.per24hKwh):undefined),
     row('Despertares del vehículo',data.wakeups!==undefined?format(data.wakeups,0,card.lang):undefined)
   ].join('');
+  const warning=data.drivenWarning?`<p class="parked-warning" role="note"><ha-icon icon="mdi:alert-outline"></ha-icon><span>${escape(card.t('Hoy se han recorrido {distance}: parte de esta pérdida puede ser conducción mal atribuida por la integración.').replace('{distance}',format(data.drivenWarning.drivenDistance,1,card.lang)+' '+data.drivenWarning.drivenUnit))}</span></p>`:'';
   return `<details class="parked-consumption" data-parked-consumption="${escape(block.id)}"${card._parkedOpen?.has(block.id)?' open':''}>
     <summary><span>${t('Consumo en estacionamiento')}</span><span class="parked-summary">${t('Energía perdida estimada')}: <strong>${escape(summary)}</strong></span></summary>
-    <div class="parked-body">${rows}${parkedDaily(card,block,data)}
+    <div class="parked-body">${warning}${rows}${parkedDaily(card,block,data)}
     <p class="parked-note">${t('Estimación según el sensor configurado. El acumulado de hoy puede incluir varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma.')}</p></div>
   </details>`;
 }
@@ -4148,6 +4265,8 @@ const batteryStyles=`
 .parked-bar{display:block;width:100%;max-width:28px;border-radius:3px 3px 0 0;background:var(--primary-color);opacity:.75}
 .parked-today .parked-bar{opacity:.35}
 .parked-day small{color:var(--secondary-text-color);font-size:10px;line-height:1}
+.parked-warning{display:flex;gap:6px;align-items:flex-start;margin:2px 0 6px;color:var(--warning-color,#f59e0b);font-size:12px;line-height:1.4}
+.parked-warning ha-icon{flex-shrink:0;--mdc-icon-size:16px}
 .parked-note{margin:4px 0 0;color:var(--secondary-text-color);font-size:11px;line-height:1.4}
 `;
 
@@ -4952,6 +5071,54 @@ class VEBuilderCard extends HTMLElement {
       });
     }
   }
+  syncParkedToday(){
+    if(typeof this._hass.callWS!=='function')return;
+    const blocks=this.config.blocks.filter(isBatteryBlock);
+    this._parkedToday??=new Map();
+    const timeZone=this._hass.config?.time_zone;
+    const localDay=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+    const today=localDay.format(new Date());
+    // Local midnight in the HA time zone, as a UTC timestamp.
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
+      .formatToParts(new Date()).reduce((out,part)=>({...out,[part.type]:part.value}),{});
+    const asUtc=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second);
+    const midnight=Date.now()-(asUtc-Date.UTC(+parts.year,+parts.month-1,+parts.day));
+    for(const block of blocks){
+      const options=parkedOptions(block);
+      if(!parkedEnabled(block)||(!options.odometer_entity&&!options.shift_entity)){
+        this._parkedToday.delete(block.id);continue;
+      }
+      const sources=batterySources(block,this.config.blocks,this.state);
+      const ids=[...new Set([options.odometer_entity,options.shift_entity,sources.charging].filter(Boolean))];
+      // Keyed by local day and configuration, refreshed at most every
+      // 5 minutes, like Recent trips: no refetch/re-render loop.
+      const key=JSON.stringify([ids,today,timeZone,sources.chargingValue]);
+      const old=this._parkedToday.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const entry={key,loading:true,today:old?.today};
+      this._parkedToday.set(block.id,entry);
+      const now=Date.now();
+      this._hass.callWS({
+        type:'history/history_during_period',
+        // A little before midnight so the odometer/gear state at the
+        // start of the day is known.
+        start_time:new Date(midnight-3600000).toISOString(),end_time:new Date(now).toISOString(),
+        entity_ids:ids,minimal_response:true,no_attributes:true,
+        significant_changes_only:false,
+      }).then(history=>{
+        entry.today=parkedTodayFromHistory(history,options,{start:midnight,end:now},{
+          charging_entity:sources.charging,charging_value:sources.chargingValue,
+          odometer_unit:this.state[options.odometer_entity]?.attributes?.unit_of_measurement
+        });
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._parkedToday.get(block.id)!==entry)return;
+        Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
+
   syncRecentTrips(){
     if(typeof this._hass.callWS!=='function')return;
     const blocks=this.config.blocks.filter(block=>block.type==='statistics');
@@ -5137,6 +5304,7 @@ class VEBuilderCard extends HTMLElement {
     this.syncVehicleStatistics();
     this.syncRecentCharges();
     this.syncParkedDaily();
+    this.syncParkedToday();
     this.syncRecentTrips();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);

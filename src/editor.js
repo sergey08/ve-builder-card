@@ -308,6 +308,8 @@ export class VEBuilderEditor extends HTMLElement {
       parked_since_entity:'Inicio del estacionamiento (opcional)',
       parked_duration_entity:'Tiempo estacionado (opcional)',
       wakeups_entity:'Contador de despertares (opcional)',
+      odometer_entity:'Odómetro (opcional)',
+      shift_entity:'Sensor de marcha (opcional)',
       history_days:'Días de histórico diario',
       position:'Posición del apartado'
     };
@@ -326,12 +328,14 @@ export class VEBuilderEditor extends HTMLElement {
       entity('parked_since_entity',['sensor','input_datetime']),
       entity('parked_duration_entity',['sensor','input_number']),
       entity('wakeups_entity',['sensor','counter','input_number']),
+      entity('odometer_entity','sensor'),
+      entity('shift_entity',['sensor','select']),
       numeric('history_days',0,30),
       select('position',{before_modes:'Antes de los modos de carga',before_limits:'Antes de los límites de carga',bottom:'Al final de Batería'})
     ],update);
     form.computeLabel=field=>this.t(labels[field.name]);
     const hint=document.createElement('p');hint.className='muted';
-    hint.textContent=this.t('Elige un sensor de energía perdida mientras el vehículo está estacionado (kWh). Los demás sensores son opcionales: sin tiempo estacionado no se estima el consumo fantasma en W, y los despertares solo se muestran si tu integración ofrece un contador. Funciona con cualquier marca.');
+    hint.textContent=this.t('Elige un sensor de energía perdida mientras el vehículo está estacionado (kWh). Los demás sensores son opcionales: con odómetro o marcha se avisa si hoy se ha conducido y se estima el tiempo estacionado para el consumo fantasma en W; los despertares solo se muestran si tu integración ofrece un contador. Funciona con cualquier marca.');
     panel.append(hint);
     return panel;
   }

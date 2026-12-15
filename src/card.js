@@ -5,7 +5,7 @@ import {vehicleRain,rainStyles} from './rain.js';
 import {language,translate,standardLabel} from './i18n.js';
 import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
-import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles,parkedHistoryDays,parkedEnabled} from './battery.js';
+import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles,parkedHistoryDays,parkedEnabled,parkedOptions,parkedTodayFromHistory} from './battery.js';
 import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips} from './trips.js';
 import './editor.js';
 
@@ -571,6 +571,54 @@ export class VEBuilderCard extends HTMLElement {
       });
     }
   }
+  syncParkedToday(){
+    if(typeof this._hass.callWS!=='function')return;
+    const blocks=this.config.blocks.filter(isBatteryBlock);
+    this._parkedToday??=new Map();
+    const timeZone=this._hass.config?.time_zone;
+    const localDay=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+    const today=localDay.format(new Date());
+    // Local midnight in the HA time zone, as a UTC timestamp.
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
+      .formatToParts(new Date()).reduce((out,part)=>({...out,[part.type]:part.value}),{});
+    const asUtc=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second);
+    const midnight=Date.now()-(asUtc-Date.UTC(+parts.year,+parts.month-1,+parts.day));
+    for(const block of blocks){
+      const options=parkedOptions(block);
+      if(!parkedEnabled(block)||(!options.odometer_entity&&!options.shift_entity)){
+        this._parkedToday.delete(block.id);continue;
+      }
+      const sources=batterySources(block,this.config.blocks,this.state);
+      const ids=[...new Set([options.odometer_entity,options.shift_entity,sources.charging].filter(Boolean))];
+      // Keyed by local day and configuration, refreshed at most every
+      // 5 minutes, like Recent trips: no refetch/re-render loop.
+      const key=JSON.stringify([ids,today,timeZone,sources.chargingValue]);
+      const old=this._parkedToday.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const entry={key,loading:true,today:old?.today};
+      this._parkedToday.set(block.id,entry);
+      const now=Date.now();
+      this._hass.callWS({
+        type:'history/history_during_period',
+        // A little before midnight so the odometer/gear state at the
+        // start of the day is known.
+        start_time:new Date(midnight-3600000).toISOString(),end_time:new Date(now).toISOString(),
+        entity_ids:ids,minimal_response:true,no_attributes:true,
+        significant_changes_only:false,
+      }).then(history=>{
+        entry.today=parkedTodayFromHistory(history,options,{start:midnight,end:now},{
+          charging_entity:sources.charging,charging_value:sources.chargingValue,
+          odometer_unit:this.state[options.odometer_entity]?.attributes?.unit_of_measurement
+        });
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._parkedToday.get(block.id)!==entry)return;
+        Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
+
   syncRecentTrips(){
     if(typeof this._hass.callWS!=='function')return;
     const blocks=this.config.blocks.filter(block=>block.type==='statistics');
@@ -756,6 +804,7 @@ export class VEBuilderCard extends HTMLElement {
     this.syncVehicleStatistics();
     this.syncRecentCharges();
     this.syncParkedDaily();
+    this.syncParkedToday();
     this.syncRecentTrips();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
