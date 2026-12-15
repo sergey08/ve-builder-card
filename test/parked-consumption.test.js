@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
-import {parkedEnabled,parkedConsumption,parkedHistoryDays,parkedDailyAverage,renderBattery,renderParkedConsumption,batteryStyles} from '../src/battery.js';
+import {parkedEnabled,parkedConsumption,parkedHistoryDays,parkedDailyAverage,renderBattery,renderParkedConsumption,batteryStyles,parkedTodayFromHistory,parkedDrivenWarning} from '../src/battery.js';
 import {translate,missingTranslations} from '../src/i18n.js';
 import {exportCard,inspectCardImport} from '../src/transfer.js';
 
@@ -269,4 +269,113 @@ test('battery health sits below the battery illustration',()=>{
   assert.match(html,/98,5 %/);
   const legacy={id:'bat',type:'battery',battery:{parked:{entity:'sensor.parked',soh_entity:'sensor.soh'}}};
   assert.match(renderBattery(fakeCard({...state,'sensor.parked':{state:'1'}}),legacy,{level:'sensor.soc'},()=>''),/battery-soh/);
+});
+
+// Window: local day 00:00-10:00 UTC for deterministic history maths.
+const DAY={start:Date.parse('2026-12-15T00:00:00Z'),end:Date.parse('2026-12-15T10:00:00Z')};
+const at=(hour,minute=0)=>DAY.start+(hour*60+minute)*60000;
+const rows=(...entries)=>entries.map(([time,state])=>({s:String(state),lu:time/1000}));
+
+test('driven-today warning follows odometer advance past a small threshold',()=>{
+  const options={odometer_entity:'sensor.odo'};
+  const driven=parkedTodayFromHistory({'sensor.odo':rows(
+    [at(-1),22016],[at(7),22016],[at(7,37),22047],[at(9),22047])},options,DAY);
+  assert.equal(driven.drivenDistance,31);
+  assert.equal(parkedDrivenWarning(driven),driven);
+  const still=parkedTodayFromHistory({'sensor.odo':rows([at(-1),22016],[at(9),22016])},options,DAY);
+  assert.equal(still.drivenDistance,0);
+  assert.equal(parkedDrivenWarning(still),undefined);
+  const creep=parkedTodayFromHistory({'sensor.odo':rows([at(-1),22016],[at(9),22016.4])},options,DAY);
+  assert.equal(parkedDrivenWarning(creep),undefined);
+  // Miles use the equivalent threshold and keep their unit.
+  const miles=parkedTodayFromHistory({'sensor.odo':rows([at(-1),100],[at(9),100.4])},
+    options,DAY,{odometer_unit:'mi'});
+  assert.equal(miles.drivenUnit,'mi');
+  assert.ok(parkedDrivenWarning(miles));
+  assert.equal(parkedDrivenWarning(undefined),undefined);
+  assert.deepEqual(parkedTodayFromHistory({},options,DAY),{});
+});
+
+test('derived parked time from gear, odometer and charging exclusion',()=>{
+  // Gear: P until 07:00, D 07:00-08:00, P after => 9 h parked.
+  const gear=parkedTodayFromHistory({'sensor.shift':rows(
+    [at(-1),'P'],[at(7),'D'],[at(8),'P'])},{shift_entity:'sensor.shift'},DAY);
+  assert.equal(gear.derivedHours,9);
+  // Odometer only: one 31 km increment reported at 07:37 caps the
+  // driving interval at 30 minutes => 9.5 h parked.
+  const odo=parkedTodayFromHistory({'sensor.odo':rows(
+    [at(-1),22016],[at(7),22016],[at(7,37),22047],[at(9),22047])},
+    {odometer_entity:'sensor.odo'},DAY);
+  assert.equal(odo.derivedHours,9.5);
+  // Charging 02:00-05:00 is not parked time either.
+  const charging=parkedTodayFromHistory({
+    'sensor.shift':rows([at(-1),'P']),
+    'sensor.charging':rows([at(-1),'off'],[at(2),'on'],[at(5),'off'])},
+    {shift_entity:'sensor.shift'},DAY,
+    {charging_entity:'sensor.charging',charging_value:'on'});
+  assert.equal(charging.derivedHours,7);
+});
+
+test('derived parked time fills the gap, explicit source wins, 15 min rule holds',()=>{
+  const block={id:'bat',battery:{parked:{entity:'sensor.parked',
+    odometer_entity:'sensor.odo',shift_entity:'sensor.shift'}}};
+  const state={'sensor.parked':{state:'2.625',attributes:{unit_of_measurement:'kWh'}}};
+  const today={drivenDistance:31,drivenUnit:'km',derivedHours:9};
+  const data=parkedConsumption(block,{},state,NOW,today);
+  assert.equal(data.parkedHours,9);
+  assert.equal(data.parkedDerived,true);
+  assert.ok(Math.abs(data.phantomW-2625/9)<0.01);
+  assert.ok(Math.abs(data.per24hKwh-2625/9*24/1000)<0.001);
+  assert.equal(data.drivenWarning,today);
+  // Explicit parked-since beats the derived estimate.
+  const explicit={...block,battery:{parked:{...block.battery.parked,
+    parked_since_entity:'sensor.since'}}};
+  const withSince={...state,'sensor.since':{state:new Date(NOW-2*3600000).toISOString()}};
+  const explicitData=parkedConsumption(explicit,{},withSince,NOW,today);
+  assert.equal(explicitData.parkedHours,2);
+  assert.equal(explicitData.parkedDerived,false);
+  // Below 15 derived minutes there is no phantom estimate.
+  const brief=parkedConsumption(block,{},state,NOW,{derivedHours:0.2});
+  assert.equal(brief.parkedHours,0.2);
+  assert.equal(brief.phantomW,undefined);
+  assert.equal(brief.per24hKwh,undefined);
+  // No history data: previous behaviour, nothing derived or warned.
+  const plain=parkedConsumption(block,{},state,NOW);
+  assert.equal(plain.parkedHours,undefined);
+  assert.equal(plain.drivenWarning,undefined);
+});
+
+test('warning and estimated parked time render inside the box, translated',()=>{
+  const block={id:'bat',battery:{parked:{entity:'sensor.parked',
+    odometer_entity:'sensor.odo',shift_entity:'sensor.shift'}}};
+  const state={'sensor.parked':{state:'2.625',attributes:{unit_of_measurement:'kWh'}}};
+  const card=fakeCard(state,{_parkedOpen:new Set(['bat']),
+    _parkedToday:new Map([['bat',{today:{drivenDistance:31,drivenUnit:'km',derivedHours:9}}]])});
+  const html=renderParkedConsumption(card,block,{});
+  assert.match(html,/parked-warning/);
+  assert.match(html,/mdi:alert-outline/);
+  assert.match(html,/Hoy se han recorrido 31,0 km/);
+  assert.match(html,/Tiempo estacionado \(estimado\)/);
+  assert.match(html,/Consumo fantasma estimado/);
+  const quiet=fakeCard(state,{_parkedOpen:new Set(['bat']),
+    _parkedToday:new Map([['bat',{today:{drivenDistance:0,drivenUnit:'km',derivedHours:10}}]])});
+  assert.doesNotMatch(renderParkedConsumption(quiet,block,{}),/parked-warning/);
+  // Portuguese 'Odómetro (opcional)' is legitimately identical.
+  for(const lang of ['en','pt','fr','de','it','nl'])
+    for(const key of ['Tiempo estacionado (estimado)','Odómetro (opcional)',
+      'Hoy se han recorrido {distance}: parte de esta pérdida puede ser conducción mal atribuida por la integración.'])
+      if(!(lang==='pt'&&key.startsWith('Odómetro')))
+        assert.notEqual(translate(key,lang),key,`${lang}: ${key}`);
+});
+
+test('parked odometer and shift entities survive export and clear when sharing',()=>{
+  const config={type:'custom:ve-builder-card',blocks:[{id:'bat',type:'battery',
+    battery:{parked:{entity:'sensor.parked',odometer_entity:'sensor.odo',
+      shift_entity:'sensor.shift'}}}]};
+  const imported=inspectCardImport(exportCard(config),{});
+  assert.equal(imported.config.blocks[0].battery.parked.odometer_entity,'sensor.odo');
+  assert.equal(imported.config.blocks[0].battery.parked.shift_entity,'sensor.shift');
+  const shared=JSON.parse(exportCard(config,{includeEntities:false}));
+  assert.equal(shared.card.blocks[0].battery.parked.odometer_entity,'');
+  assert.equal(shared.card.blocks[0].battery.parked.shift_entity,'');
 });

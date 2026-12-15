@@ -1,3 +1,17 @@
+# Unreleased
+
+## English
+
+### Parked consumption: driving warning and derived parked time
+
+Parked consumption gains optional `odometer_entity` and `shift_entity` settings (visual editor or `battery.parked` YAML). When the odometer has advanced today, the section warns that part of the loss may be driving misattributed by the integration. When no parked-since or duration entity is configured, today's parked time is derived from Home Assistant history — gear in P, or no odometer advance, excluding driving and charging — and shown as estimated, enabling the phantom drain (W) and 24-hour equivalent rows. An explicitly configured parked-time source always wins, and existing configurations are unchanged.
+
+## Español
+
+### Consumo en estacionamiento: aviso de conducción y tiempo estacionado derivado
+
+Consumo en estacionamiento incorpora las opciones `odometer_entity` y `shift_entity` (editor visual o YAML en `battery.parked`). Cuando el odómetro ha avanzado hoy, el apartado avisa de que parte de la pérdida puede ser conducción mal atribuida por la integración. Cuando no hay entidad de inicio o de duración configurada, el tiempo estacionado de hoy se deriva del historial de Home Assistant —marcha en P o sin avance del odómetro, excluyendo conducción y carga— y se muestra como estimado, habilitando las filas de consumo fantasma (W) y pérdida equivalente en 24 horas. Una fuente de tiempo estacionado explícita siempre manda, y las configuraciones existentes no cambian.
+
 # **VE Builder Card 1.14.0 - Recent trips! ¡Viajes recientes!**
 
 ## English

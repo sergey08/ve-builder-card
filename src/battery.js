@@ -77,7 +77,7 @@ export function batteryChargeSummary(sources,vehicleEntity,states){
 // block: block.battery.parked = {enabled, entity, yesterday_entity,
 // soc_entity, initial_soc_entity, parked_since_entity,
 // parked_duration_entity, wakeups_entity, soh_entity,
-// position}. It works with any integration that exposes a parked-energy
+// odometer_entity, shift_entity, position}. It works with any integration that exposes a parked-energy
 // sensor (kWh, optionally Wh/MWh). Native attributes are preferred over
 // derived values (e.g. XPengTK yesterday_kwh / soc_drop_percent_today);
 // anything unavailable is omitted instead of shown as a fictitious zero.
@@ -146,7 +146,104 @@ function parkedHours(block,states,now){
   }
   return undefined;
 }
-export function parkedConsumption(block,sources,states,now=Date.now()){
+
+// --- Today's driving / derived parked time from Recorder history ---
+// Some integrations misattribute driving to parked consumption when
+// their vehicle-mode sensor never leaves standby, and many expose no
+// parked-time source at all. With an odometer and/or gear sensor the
+// card can warn about kilometres driven today and derive today's
+// parked time, excluding driving (and charging, when the Battery
+// block already knows a charging entity).
+const parkedReadings=rows=>(rows??[]).map(row=>{
+  const timestamp=row.lu??row.last_updated;
+  return {state:row.s??row.state,time:typeof timestamp==='number'?timestamp*1000:Date.parse(timestamp)};
+}).filter(row=>Number.isFinite(row.time)).sort((a,b)=>a.time-b.time);
+const PARKED_GEAR=['p','park','parked'];
+const PARKED_DRIVING=['d','r','drive','driving','forward','reverse','sport'];
+// Intervals where `active(state)` holds, clipped to [start,end]. The
+// state before the first reading is taken from that reading: history
+// responses normally include the state at the window start.
+function parkedActiveIntervals(rows,start,end,active){
+  const readings=parkedReadings(rows);
+  if(!readings.length)return [];
+  const intervals=[];
+  let state=readings[0].state,from=start;
+  for(const row of readings){
+    if(row.time<=start){state=row.state;continue;}
+    if(row.time>=end)break;
+    if(active(state))intervals.push([from,row.time]);
+    state=row.state;from=row.time;
+  }
+  if(active(state))intervals.push([from,end]);
+  return intervals;
+}
+function parkedBusyMs(intervals,start,end){
+  const clipped=intervals.map(([a,b])=>[Math.max(a,start),Math.min(b,end)])
+    .filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+  let total=0,from=null,to=null;
+  for(const [a,b] of clipped){
+    if(from===null){from=a;to=b;}
+    else if(a<=to)to=Math.max(to,b);
+    else{total+=to-from;from=a;to=b;}
+  }
+  if(from!==null)total+=to-from;
+  return total;
+}
+export function parkedTodayFromHistory(history,options={},window={},extra={}){
+  const start=window.start,end=window.end;
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return {};
+  const odometer=parkedReadings(history?.[options.odometer_entity])
+    .map(row=>({value:number(row.state),time:row.time})).filter(row=>row.value!==null);
+  const shiftRows=history?.[options.shift_entity];
+  const hasShift=parkedReadings(shiftRows).length>0;
+  if(!odometer.length&&!hasShift)return {};
+  // Distance driven today: sum of positive odometer increments after
+  // local midnight, from the last reading at or before it.
+  let drivenDistance,drivingIntervals=[];
+  if(odometer.length){
+    let previous=odometer.filter(row=>row.time<=start).at(-1)??odometer[0];
+    let distance=0;
+    for(const row of odometer){
+      if(row.time<=start||row.time>end)continue;
+      if(row.value>previous.value){
+        distance+=row.value-previous.value;
+        // The increment happened somewhere since the previous
+        // reading; cap the driving interval at 30 minutes ending at
+        // this reading so a sparse odometer does not turn a long
+        // park into driving time.
+        drivingIntervals.push([Math.max(previous.time,row.time-30*60000),row.time]);
+      }
+      if(row.value>=previous.value)previous=row;
+    }
+    drivenDistance=distance;
+  }
+  const busy=[...drivingIntervals];
+  if(hasShift){
+    // Anything that is not P (including unknown states) is not
+    // counted as parked.
+    busy.push(...parkedActiveIntervals(shiftRows,start,end,
+      state=>!PARKED_GEAR.includes(String(state??'').trim().toLowerCase())));
+  }
+  if(extra.charging_entity){
+    const wanted=String(extra.charging_value??'on').toLowerCase();
+    busy.push(...parkedActiveIntervals(history?.[extra.charging_entity],start,end,
+      state=>String(state??'').trim().toLowerCase()===wanted));
+  }
+  const parkedMs=Math.max(0,(end-start)-parkedBusyMs(busy,start,end));
+  return {
+    drivenDistance,
+    drivenUnit:extra.odometer_unit||'km',
+    derivedHours:parkedMs>0?parkedMs/3600000:undefined
+  };
+}
+export function parkedDrivenWarning(today){
+  if(!today||today.drivenDistance===undefined)return undefined;
+  // Threshold in the odometer's own unit: 0.5 km, or the mile
+  // equivalent when the sensor reports miles.
+  const threshold=String(today.drivenUnit).toLowerCase().startsWith('mi')?0.3:0.5;
+  return today.drivenDistance>threshold?today:undefined;
+}
+export function parkedConsumption(block,sources,states,now=Date.now(),today=undefined){
   if(!parkedEnabled(block))return null;
   const options=parkedOptions(block),entity=options.entity;
   const todayKwh=parkedEnergyKwh(states,entity);
@@ -162,7 +259,11 @@ export function parkedConsumption(block,sources,states,now=Date.now()){
     socDrop=configuredInitial-currentSoc;
   const initialSoc=configuredInitial
     ??(currentSoc!==undefined&&socDrop!==undefined&&currentSoc+socDrop<=100?currentSoc+socDrop:undefined);
-  const hours=parkedHours(block,states,now);
+  const explicitHours=parkedHours(block,states,now);
+  // An explicitly configured parked-time source always wins; the
+  // history-derived estimate only fills the gap.
+  const derived=explicitHours===undefined&&today?.derivedHours>0;
+  const hours=derived?today.derivedHours:explicitHours;
   // Phantom power needs a meaningful parked period; below 15 minutes the
   // estimate would be noise, so it (and the 24 h equivalent) is omitted.
   const phantomW=todayKwh!==undefined&&hours!==undefined&&hours>=0.25?todayKwh*1000/hours:undefined;
@@ -178,6 +279,7 @@ export function parkedConsumption(block,sources,states,now=Date.now()){
     phantomW,per24hKwh:phantomW!==undefined?phantomW*24/1000:undefined,
     wakeups:wakeups!==null&&wakeups>=0?Math.round(wakeups):undefined,
     soh:soc(options.soh_entity),historyDays:parkedHistoryDays(block),
+    parkedDerived:!!derived,drivenWarning:parkedDrivenWarning(today),
     position:['before_modes','before_limits'].includes(options.position)?options.position:'bottom'
   };
 }
@@ -208,7 +310,7 @@ function parkedDaily(card,block,data){
     <div class="parked-days" role="img" aria-label="${escape(card.t('Histórico diario'))}">${bars}</div>${averageRow}</figure>`;
 }
 export function renderParkedConsumption(card,block,sources){
-  const data=parkedConsumption(block,sources,card.state);
+  const data=parkedConsumption(block,sources,card.state,Date.now(),card._parkedToday?.get(block.id)?.today);
   if(!data)return '';
   const t=label=>escape(card.t(label));
   const kwh=value=>format(value,2,card.lang)+' kWh';
@@ -218,7 +320,7 @@ export function renderParkedConsumption(card,block,sources){
   const rows=[
     row('Energía perdida estimada hoy',data.todayKwh!==undefined?kwh(data.todayKwh):undefined),
     row('Energía perdida estimada ayer',data.yesterdayKwh!==undefined?kwh(data.yesterdayKwh):undefined),
-    row('Tiempo estacionado',data.parkedHours!==undefined?parkedDurationText(data.parkedHours,card.lang):undefined),
+    row(data.parkedDerived?'Tiempo estacionado (estimado)':'Tiempo estacionado',data.parkedHours!==undefined?parkedDurationText(data.parkedHours,card.lang):undefined),
     row('Batería inicial',data.initialSoc!==undefined?pct(data.initialSoc):undefined),
     row('Batería actual',data.currentSoc!==undefined?pct(data.currentSoc):undefined),
     row('Batería perdida',data.socDrop!==undefined?pct(data.socDrop):undefined),
@@ -226,9 +328,10 @@ export function renderParkedConsumption(card,block,sources){
     row('Pérdida equivalente en 24 horas',data.per24hKwh!==undefined?kwh(data.per24hKwh):undefined),
     row('Despertares del vehículo',data.wakeups!==undefined?format(data.wakeups,0,card.lang):undefined)
   ].join('');
+  const warning=data.drivenWarning?`<p class="parked-warning" role="note"><ha-icon icon="mdi:alert-outline"></ha-icon><span>${escape(card.t('Hoy se han recorrido {distance}: parte de esta pérdida puede ser conducción mal atribuida por la integración.').replace('{distance}',format(data.drivenWarning.drivenDistance,1,card.lang)+' '+data.drivenWarning.drivenUnit))}</span></p>`:'';
   return `<details class="parked-consumption" data-parked-consumption="${escape(block.id)}"${card._parkedOpen?.has(block.id)?' open':''}>
     <summary><span>${t('Consumo en estacionamiento')}</span><span class="parked-summary">${t('Energía perdida estimada')}: <strong>${escape(summary)}</strong></span></summary>
-    <div class="parked-body">${rows}${parkedDaily(card,block,data)}
+    <div class="parked-body">${warning}${rows}${parkedDaily(card,block,data)}
     <p class="parked-note">${t('Estimación según el sensor configurado. El acumulado de hoy puede incluir varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma.')}</p></div>
   </details>`;
 }
@@ -383,5 +486,7 @@ export const batteryStyles=`
 .parked-bar{display:block;width:100%;max-width:28px;border-radius:3px 3px 0 0;background:var(--primary-color);opacity:.75}
 .parked-today .parked-bar{opacity:.35}
 .parked-day small{color:var(--secondary-text-color);font-size:10px;line-height:1}
+.parked-warning{display:flex;gap:6px;align-items:flex-start;margin:2px 0 6px;color:var(--warning-color,#f59e0b);font-size:12px;line-height:1.4}
+.parked-warning ha-icon{flex-shrink:0;--mdc-icon-size:16px}
 .parked-note{margin:4px 0 0;color:var(--secondary-text-color);font-size:11px;line-height:1.4}
 `;
