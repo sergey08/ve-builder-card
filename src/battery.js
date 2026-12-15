@@ -76,7 +76,7 @@ export function batteryChargeSummary(sources,vehicleEntity,states){
 // Parked consumption ("Consumo en estacionamiento") is opt-in per Battery
 // block: block.battery.parked = {enabled, entity, yesterday_entity,
 // soc_entity, initial_soc_entity, parked_since_entity,
-// parked_duration_entity, wakeups_entity, show_chart, chart_hours,
+// parked_duration_entity, wakeups_entity, soh_entity,
 // position}. It works with any integration that exposes a parked-energy
 // sensor (kWh, optionally Wh/MWh). Native attributes are preferred over
 // derived values (e.g. XPengTK yesterday_kwh / soc_drop_percent_today);
@@ -177,28 +177,9 @@ export function parkedConsumption(block,sources,states,now=Date.now()){
     entity,todayKwh,yesterdayKwh,parkedHours:hours,initialSoc,currentSoc,socDrop,
     phantomW,per24hKwh:phantomW!==undefined?phantomW*24/1000:undefined,
     wakeups:wakeups!==null&&wakeups>=0?Math.round(wakeups):undefined,
-    showChart:options.show_chart!==false,historyDays:parkedHistoryDays(block),
+    soh:soc(options.soh_entity),historyDays:parkedHistoryDays(block),
     position:['before_modes','before_limits'].includes(options.position)?options.position:'bottom'
   };
-}
-export function parkedChartEntity(block,sources){
-  const options=parkedOptions(block);
-  return options.soc_entity||sources?.level||options.entity;
-}
-// History window for the chart: since parking started when that is known
-// and recent, otherwise the configured number of hours (default 24).
-export function parkedChartRequest(block,sources,states,now=Date.now()){
-  if(!parkedEnabled(block)||parkedOptions(block).show_chart===false)return null;
-  const entity=parkedChartEntity(block,sources);
-  if(!entity)return null;
-  const since=parkedSinceMs(block,states);
-  if(since!==undefined&&since<now&&now-since<=7*86400000)return {entity,startMs:since};
-  const hours=number(parkedOptions(block).chart_hours);
-  // Bucket the window start to 5 minutes: an exact "now" start changes on
-  // every state update, which refetched history and re-rendered the card
-  // constantly (and could resurrect the open section while closing it).
-  const startMs=Math.floor((now-(hours!==null&&hours>0?Math.min(hours,168):24)*3600000)/300000)*300000;
-  return {entity,startMs};
 }
 function parkedDurationText(hours,lang){
   const minutes=Math.round(hours*60);
@@ -206,25 +187,6 @@ function parkedDurationText(hours,lang){
   const days=Math.floor(minutes/1440),rest=minutes-days*1440;
   const parts=[days?format(days,0,lang)+' d':'',Math.floor(rest/60)?format(Math.floor(rest/60),0,lang)+' h':'',rest%60?format(rest%60,0,lang)+' min':''].filter(Boolean);
   return parts.join(' ')||format(0,0,lang)+' min';
-}
-function parkedChart(card,block,data){
-  const entry=card._parkedHistory?.get(block.id);
-  const points=(entry?.points??[]).filter(point=>Number.isFinite(point.time)&&Number.isFinite(point.value));
-  if(points.length<2)
-    return `<p class="parked-note" role="status">${escape(card.t(entry?.loading?'Cargando historial…':'Sin datos de historial para el gráfico.'))}</p>`;
-  const step=Math.ceil(points.length/200);
-  const sampled=points.filter((_,index)=>index%step===0||index===points.length-1);
-  const values=sampled.map(point=>point.value);
-  let min=Math.min(...values),max=Math.max(...values);
-  if(max-min<1){const mid=(max+min)/2;min=mid-0.5;max=mid+0.5;}
-  const start=sampled[0].time,end=sampled.at(-1).time,span=Math.max(1,end-start);
-  const coords=sampled.map(point=>`${(8+(point.time-start)/span*304).toFixed(1)},${(78-(point.value-min)/(max-min)*68).toFixed(1)}`).join(' ');
-  const unit=entry.unit??'%';
-  const label=escape(card.t('Evolución de la batería'));
-  return `<figure class="parked-chart"><figcaption>${label}</figcaption>
-    <svg viewBox="0 0 320 88" role="img" aria-label="${label}: ${escape(format(values[0],0,card.lang))} ${escape(unit)} – ${escape(format(values.at(-1),0,card.lang))} ${escape(unit)}">
-    <polyline points="${coords}" fill="none" stroke="var(--primary-color)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
-    <div class="parked-chart-axis"><span>${escape(format(max,Number.isInteger(max)?0:1,card.lang))} ${escape(unit)}</span><span>${escape(format(min,Number.isInteger(min)?0:1,card.lang))} ${escape(unit)}</span></div></figure>`;
 }
 function parkedDaily(card,block,data){
   if(!data.historyDays)return '';
@@ -262,11 +224,12 @@ export function renderParkedConsumption(card,block,sources){
     row('Batería perdida',data.socDrop!==undefined?pct(data.socDrop):undefined),
     row('Consumo fantasma estimado',data.phantomW!==undefined?format(data.phantomW,data.phantomW>=10?0:1,card.lang)+' W':undefined),
     row('Pérdida equivalente en 24 horas',data.per24hKwh!==undefined?kwh(data.per24hKwh):undefined),
-    row('Despertares del vehículo',data.wakeups!==undefined?format(data.wakeups,0,card.lang):undefined)
+    row('Despertares del vehículo',data.wakeups!==undefined?format(data.wakeups,0,card.lang):undefined),
+    row('Salud de la batería',data.soh!==undefined?pct(data.soh):undefined)
   ].join('');
   return `<details class="parked-consumption" data-parked-consumption="${escape(block.id)}"${card._parkedOpen?.has(block.id)?' open':''}>
     <summary><span>${t('Consumo en estacionamiento')}</span><span class="parked-summary">${t('Energía perdida estimada')}: <strong>${escape(summary)}</strong></span></summary>
-    <div class="parked-body">${rows}${data.showChart?parkedChart(card,block,data):''}${parkedDaily(card,block,data)}
+    <div class="parked-body">${rows}${parkedDaily(card,block,data)}
     <p class="parked-note">${t('Estimación según el sensor configurado. El acumulado de hoy puede incluir varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma.')}</p></div>
   </details>`;
 }
@@ -409,10 +372,6 @@ export const batteryStyles=`
 .parked-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:2px 0;font-size:13px}
 .parked-row span{color:var(--secondary-text-color)}
 .parked-row strong{color:var(--primary-text-color);font-variant-numeric:tabular-nums;text-align:end}
-.parked-chart{margin:6px 0 2px}
-.parked-chart figcaption{color:var(--secondary-text-color);font-size:12px;margin-bottom:2px}
-.parked-chart svg{display:block;width:100%;height:auto}
-.parked-chart-axis{display:flex;justify-content:space-between;color:var(--secondary-text-color);font-size:11px}
 .parked-daily{margin:8px 0 2px}
 .parked-daily figcaption{color:var(--secondary-text-color);font-size:12px;margin-bottom:4px}
 .parked-days{display:flex;align-items:flex-end;gap:4px;height:64px}

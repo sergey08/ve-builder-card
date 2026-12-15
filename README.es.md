@@ -83,7 +83,7 @@ En HACS o Marketplace, actualiza VE Builder Card a `v1.10.1` y recarga el panel.
 
 #### Consumo en estacionamiento
 
-Batería puede incluir un apartado desplegable **Consumo en estacionamiento** con la energía estimada perdida mientras el vehículo está estacionado. Cerrado muestra siempre la pérdida estimada de hoy; abierto añade la de ayer, el tiempo estacionado, el porcentaje de batería inicial, actual y perdido, el consumo fantasma estimado en vatios, la pérdida equivalente en 24 horas, los despertares del vehículo y un gráfico de evolución de la batería, cada dato solo si está disponible, nunca como un cero ficticio. El apartado conserva su estado abierto o cerrado cuando Home Assistant actualiza los sensores.
+Batería puede incluir un apartado desplegable **Consumo en estacionamiento** con la energía estimada perdida mientras el vehículo está estacionado. Cerrado muestra siempre la pérdida estimada de hoy; abierto añade la de ayer, el tiempo estacionado, el porcentaje de batería inicial, actual y perdido, el consumo fantasma estimado en vatios, la pérdida equivalente en 24 horas, los despertares del vehículo, salud de la batería y un histórico diario, cada dato solo si está disponible, nunca como un cero ficticio. El apartado conserva su estado abierto o cerrado cuando Home Assistant actualiza los sensores.
 
 <img src="assets/screenshots/parked-consumption-112-es.svg" alt="Apartado Consumo en estacionamiento en Home Assistant" width="420">
 
@@ -100,13 +100,12 @@ battery:
     parked_since_entity: sensor.estacionado_desde # opcional, fecha y hora
     parked_duration_entity: sensor.tiempo_estacionado # opcional; sin unidad = horas
     wakeups_entity: counter.despertares       # opcional, contador
-    show_chart: true
-    chart_hours: 24
+    soh_entity: sensor.salud_bateria  # opcional, estado de salud (%)
     history_days: 7   # barras de histórico diario (0 = desactivado, máx. 30)
     position: bottom  # before_modes | before_limits | bottom
 ```
 
-Con XPengTK 0.7.13 o posterior, selecciona su sensor `parked_consumption`: la tarjeta reutiliza sus atributos nativos `yesterday_kwh` y `soc_drop_percent_today` sin recalcularlos. XPengTK no ofrece un contador nativo de despertares, así que solo aparecen si configuras una entidad contador (o tu sensor expone un atributo `wake_count`). El consumo fantasma y el equivalente en 24 horas son estimaciones a partir de la pérdida de hoy y del tiempo estacionado configurado, por lo que solo se muestran si una entidad de inicio o de duración aporta al menos 15 minutos; el acumulado de hoy puede abarcar varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma. El gráfico usa el historial de Home Assistant del nivel de batería desde el inicio del estacionamiento o, en su defecto, las últimas `chart_hours` horas (24 por defecto). Debajo, un histórico diario (7 días por defecto, `history_days` hasta 30, 0 para ocultarlo) muestra una barra por día desde las estadísticas a largo plazo y la media diaria de los días completos; hoy va atenuado como día parcial y los sensores sin estadísticas a largo plazo lo omiten. Arrastra el asa de seis puntos del apartado en el editor —o usa Alt + flechas, o el selector **Posición del apartado**— para situarlo antes de los modos de carga, antes de los límites o al final de Batería. Las configuraciones existentes no cambian hasta que activas el apartado.
+Con XPengTK 0.7.13 o posterior, selecciona su sensor `parked_consumption`: la tarjeta reutiliza sus atributos nativos `yesterday_kwh` y `soc_drop_percent_today` sin recalcularlos. XPengTK no ofrece un contador nativo de despertares, así que solo aparecen si configuras una entidad contador (o tu sensor expone un atributo `wake_count`). El consumo fantasma y el equivalente en 24 horas son estimaciones a partir de la pérdida de hoy y del tiempo estacionado configurado, por lo que solo se muestran si una entidad de inicio o de duración aporta al menos 15 minutos; el acumulado de hoy puede abarcar varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma. Un histórico diario (7 días por defecto, `history_days` hasta 30, 0 para ocultarlo) muestra una barra por día desde las estadísticas a largo plazo y la media diaria de los días completos; hoy va atenuado como día parcial y los sensores sin estadísticas a largo plazo lo omiten. Arrastra el asa de seis puntos del apartado en el editor —o usa Alt + flechas, o el selector **Posición del apartado**— para situarlo antes de los modos de carga, antes de los límites o al final de Batería. Las configuraciones existentes no cambian hasta que activas el apartado.
 
 ## Instalar desde el Marketplace
 

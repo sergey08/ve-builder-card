@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
-import {parkedEnabled,parkedConsumption,parkedChartRequest,parkedHistoryDays,parkedDailyAverage,renderBattery,renderParkedConsumption} from '../src/battery.js';
+import {parkedEnabled,parkedConsumption,parkedHistoryDays,parkedDailyAverage,renderBattery,renderParkedConsumption} from '../src/battery.js';
 import {translate,missingTranslations} from '../src/i18n.js';
 import {exportCard,inspectCardImport} from '../src/transfer.js';
 
@@ -19,7 +19,7 @@ const xpengState={
 };
 const xpengBlock={id:'bat',type:'battery',battery:{parked:{
   enabled:true,entity:'sensor.parked_consumption_xpeng_135818',
-  parked_since_entity:'sensor.parked_since',wakeups_entity:'sensor.wakeups'}}};
+  parked_since_entity:'sensor.parked_since',wakeups_entity:'sensor.wakeups',soh_entity:'sensor.soh'}}};
 const fakeCard=(state,extra={})=>({state,_hass:{states:state},lang:'es',
   t:value=>translate(value,'es'),label:value=>value,controls:()=>'',...extra});
 
@@ -48,21 +48,20 @@ test('XPengTK native attributes are reused without duplicating its calculations'
 
 test('closed section shows the estimated loss and opens with every available row',()=>{
   const liveState={...xpengState,'sensor.parked_since':{state:new Date(Date.now()-10*3600000).toISOString()}};
-  const card=fakeCard(liveState,{_parkedHistory:new Map([['bat',{unit:'%',points:[
-    {time:NOW-3600000,value:74},{time:NOW,value:71}]}]])});
+  const card=fakeCard({...liveState,'sensor.soh':{state:'100',attributes:{unit_of_measurement:'%'}}});
   const closed=renderBattery(card,xpengBlock,{level:'sensor.soc'},()=>'');
   assert.match(closed,/<details class="parked-consumption" data-parked-consumption="bat">/);
   assert.match(closed,/Consumo en estacionamiento/);
   assert.match(closed,/Energía perdida estimada: <strong>2,63 kWh<\/strong>/);
   for(const row of ['Energía perdida estimada hoy','Energía perdida estimada ayer','Tiempo estacionado',
     'Batería inicial','Batería actual','Batería perdida','Consumo fantasma estimado',
-    'Pérdida equivalente en 24 horas','Despertares del vehículo','Evolución de la batería'])
+    'Pérdida equivalente en 24 horas','Despertares del vehículo','Salud de la batería'])
     assert.ok(closed.includes(row),row);
   assert.match(closed,/<strong>4,38 kWh<\/strong>/);
   assert.match(closed,/<strong>10 h/);
   assert.match(closed,/<strong>74 %<\/strong>/);
   assert.match(closed,/<strong>6,30 kWh<\/strong>/);
-  assert.match(closed,/<polyline /);
+  assert.match(closed,/<strong>100 %<\/strong>/);
   assert.match(closed,/no toda la pérdida es consumo fantasma/);
   const open=renderBattery(fakeCard(xpengState,{_parkedOpen:new Set(['bat'])}),xpengBlock,{level:'sensor.soc'},()=>'');
   assert.match(open,/data-parked-consumption="bat" open>/);
@@ -75,7 +74,7 @@ test('unavailable data is omitted, never shown as a fictitious zero',()=>{
   assert.match(html,/Energía perdida estimada: <strong>1,20 kWh<\/strong>/);
   for(const row of ['ayer','Tiempo estacionado','Batería inicial','Batería actual','Batería perdida',
     'Consumo fantasma','24 horas','Despertares'])assert.ok(!html.includes(row),row);
-  assert.match(html,/Sin datos de historial para el gráfico\./);
+  assert.doesNotMatch(html,/Salud de la batería/);
   const unknown=renderParkedConsumption(fakeCard({'sensor.parked':{state:'unavailable'}}),block,{});
   assert.match(unknown,/Energía perdida estimada: <strong>Sin datos<\/strong>/);
   assert.doesNotMatch(unknown,/0,00 kWh/);
@@ -86,7 +85,7 @@ test('generic entities from any brand drive every derived figure',()=>{
     entity:'sensor.ev_standby_loss',yesterday_entity:'sensor.ev_standby_yesterday',
     soc_entity:'sensor.ev_soc',initial_soc_entity:'sensor.ev_soc_start',
     parked_duration_entity:'sensor.ev_parked_for',wakeups_entity:'counter.ev_wakes',
-    show_chart:false,position:'before_limits'}}};
+    position:'before_limits'}}};
   const state={
     'sensor.ev_standby_loss':{state:'960',attributes:{unit_of_measurement:'Wh'}},
     'sensor.ev_standby_yesterday':{state:'1.44',attributes:{unit_of_measurement:'kWh'}},
@@ -104,10 +103,9 @@ test('generic entities from any brand drive every derived figure',()=>{
   assert.equal(data.phantomW,120);
   assert.equal(data.per24hKwh,2.88);
   assert.equal(data.wakeups,2);
-  assert.equal(data.showChart,false);
   assert.equal(data.position,'before_limits');
   const html=renderParkedConsumption(fakeCard(state),block,{});
-  assert.doesNotMatch(html,/parked-chart|Evolución de la batería/);
+  assert.doesNotMatch(html,/Salud de la batería/);
 });
 
 test('phantom drain needs a meaningful parked period and coherent SOC',()=>{
@@ -129,20 +127,6 @@ test('wake-ups come from a counter entity or a native attribute only',()=>{
   const block={id:'bat',battery:{parked:{entity:'sensor.parked'}}};
   assert.equal(parkedConsumption(block,{},{'sensor.parked':{state:'1',attributes:{}}},NOW).wakeups,undefined);
   assert.equal(parkedConsumption(block,{},{'sensor.parked':{state:'1',attributes:{wake_count:7}}},NOW).wakeups,7);
-});
-
-test('chart window follows parking start, then configured hours',()=>{
-  assert.deepEqual(parkedChartRequest(xpengBlock,{level:'sensor.soc'},xpengState,NOW),
-    {entity:'sensor.soc',startMs:NOW-10*3600000});
-  const block={id:'bat',battery:{parked:{entity:'sensor.parked',chart_hours:48}}};
-  assert.deepEqual(parkedChartRequest(block,{},{},NOW),{entity:'sensor.parked',startMs:NOW-48*3600000});
-  block.battery.parked.show_chart=false;
-  assert.equal(parkedChartRequest(block,{},{},NOW),null);
-  // The window start is bucketed so sensor updates do not refetch history
-  // and re-render the card on every state change.
-  delete block.battery.parked.show_chart;
-  assert.equal(parkedChartRequest(block,{},{},NOW+60000).startMs,
-    parkedChartRequest(block,{},{},NOW+240000).startMs);
 });
 
 test('section position slots place it inside Battery as configured',()=>{
@@ -230,7 +214,7 @@ test('editor reorder handle stores the section position',async()=>{
 
 test('parked configuration survives export and clears entities when sharing',()=>{
   const config={blocks:[{id:'bat',type:'battery',battery:{parked:{
-    enabled:true,entity:'sensor.parked',wakeups_entity:'counter.wakes',show_chart:false,position:'before_modes'}}}]};
+    enabled:true,entity:'sensor.parked',wakeups_entity:'counter.wakes',position:'before_modes'}}}]};
   const {config:imported}=inspectCardImport(exportCard(config));
   assert.equal(imported.blocks[0].battery.parked.entity,'sensor.parked');
   assert.equal(imported.blocks[0].battery.parked.position,'before_modes');
@@ -245,7 +229,7 @@ test('parked strings are translated in every supported language',()=>{
   const keys=['Consumo en estacionamiento','Energía perdida estimada','Energía perdida estimada hoy',
     'Energía perdida estimada ayer','Tiempo estacionado','Batería inicial','Batería actual',
     'Batería perdida','Consumo fantasma estimado','Pérdida equivalente en 24 horas',
-    'Despertares del vehículo','Evolución de la batería','Mostrar consumo en estacionamiento',
+    'Despertares del vehículo','Salud de la batería','Mostrar consumo en estacionamiento',
     'Sensor de energía perdida en estacionamiento','Contador de despertares (opcional)',
     'Mostrar gráfico de evolución','Posición del apartado','Al final de Batería'];
   // A few Portuguese cognates are legitimately identical to Spanish.

@@ -308,8 +308,7 @@ export class VEBuilderEditor extends HTMLElement {
       parked_since_entity:'Inicio del estacionamiento (opcional)',
       parked_duration_entity:'Tiempo estacionado (opcional)',
       wakeups_entity:'Contador de despertares (opcional)',
-      show_chart:'Mostrar gráfico de evolución',
-      chart_hours:'Horas del gráfico',
+      soh_entity:'Sensor de salud de la batería (opcional)',
       history_days:'Días de histórico diario',
       position:'Posición del apartado'
     };
@@ -322,13 +321,13 @@ export class VEBuilderEditor extends HTMLElement {
     const enabled=parked.enabled===true||(parked.enabled===undefined&&!!parked.entity);
     this.form(panel,{enabled},[bool('enabled')],update).computeLabel=field=>this.t(labels[field.name]);
     if(!enabled)return panel;
-    const form=this.form(panel,{show_chart:true,chart_hours:24,history_days:7,position:'bottom',...parked},[
+    const form=this.form(panel,{history_days:7,position:'bottom',...parked},[
       entity('entity','sensor'),entity('yesterday_entity','sensor'),
       entity('soc_entity','sensor'),entity('initial_soc_entity','sensor'),
       entity('parked_since_entity',['sensor','input_datetime']),
       entity('parked_duration_entity',['sensor','input_number']),
       entity('wakeups_entity',['sensor','counter','input_number']),
-      bool('show_chart'),numeric('chart_hours',1,168),numeric('history_days',0,30),
+      entity('soh_entity','sensor'),numeric('history_days',0,30),
       select('position',{before_modes:'Antes de los modos de carga',before_limits:'Antes de los límites de carga',bottom:'Al final de Batería'})
     ],update);
     form.computeLabel=field=>this.t(labels[field.name]);
