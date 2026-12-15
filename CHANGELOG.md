@@ -1,4 +1,4 @@
-# Unreleased
+# **VE Builder Card 1.13.0 - Daily parked history and battery health! ¡Histórico diario y salud de la batería!**
 
 ## English
 
