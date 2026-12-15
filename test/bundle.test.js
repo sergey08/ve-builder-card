@@ -111,6 +111,9 @@ test('distributed card includes every stylesheet, including colours and opening 
  vm.runInNewContext(readFileSync('dist/ve-builder-card.js','utf8'),{HTMLElement:Element,customElements:{get:k=>registry.get(k),define:(k,v)=>registry.set(k,v)},window:{},console:{info(){}},structuredClone});
  const card=new (registry.get('ve-builder-card'))();card.setConfig({blocks:[{type:'fields',fields:[{entity:'sensor.battery'}]}]});card.hass={language:'en',states:{'sensor.battery':{state:'48'}}};
  for(const [name,css]of Object.entries({styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles}))assert.ok(card.shadowRoot.innerHTML.includes(css),name+' must reach the browser');
+ // Costs/savings amounts must fit on one line (no "1288,84" / "€" split).
+ assert.match(styles,/\.expense-summary strong\{font-size:clamp\(13px,4\.2vw,16px\);white-space:nowrap/);
+ assert.match(styles,/\.expense-values strong\{font-size:clamp\(13px,4\.2vw,16px\);white-space:nowrap/);
 });
 
 test('real charging power overrides delayed vehicle status and unavailable power stays explicit',()=>{
