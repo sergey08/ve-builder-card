@@ -6,11 +6,15 @@
 
 The Parked consumption section now shows a daily history (7 days by default, configurable up to 30, or off with `history_days: 0`) with one bar per day from Home Assistant long-term statistics and the daily average of complete days; today is shown faded as a partial day. Configure it in the visual editor (Battery → Parked consumption → Days of daily history) or with `battery.parked.history_days` in YAML. Sensors without long-term statistics simply omit the history. The battery trend chart is removed and replaced by an optional battery health (state of health) row, shown just below the battery illustration, configurable with `battery.soh_entity`; old `show_chart`/`chart_hours` options are ignored.
 
+<img src="https://raw.githubusercontent.com/sergey08/ve-builder-card/main/assets/screenshots/parked-consumption-113-en.svg" alt="Parked consumption daily history in Home Assistant" width="420">
+
 ## Español
 
 ### Histórico diario de consumo en estacionamiento
 
 El apartado Consumo en estacionamiento muestra ahora un histórico diario (7 días por defecto, configurable hasta 30, o desactivado con `history_days: 0`) con una barra por día desde las estadísticas a largo plazo de Home Assistant y la media diaria de los días completos; hoy se muestra atenuado como día parcial. Se configura en el editor visual (Batería → Consumo en estacionamiento → Días de histórico diario) o con `battery.parked.history_days` en YAML. Los sensores sin estadísticas a largo plazo simplemente omiten el histórico. El gráfico de evolución de la batería se retira y se sustituye por una fila opcional de salud de la batería (estado de salud), mostrada justo debajo de la ilustración de la batería, configurable con `battery.soh_entity`; las opciones antiguas `show_chart`/`chart_hours` se ignoran.
+
+<img src="https://raw.githubusercontent.com/sergey08/ve-builder-card/main/assets/screenshots/parked-consumption-113-es.svg" alt="Histórico diario de consumo en estacionamiento en Home Assistant" width="420">
 
 # **VE Builder Card 1.12.0 - Parked consumption! ¡Consumo en estacionamiento!**
 

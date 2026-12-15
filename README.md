@@ -75,7 +75,7 @@ In HACS or Marketplace, update VE Builder Card to `v1.10.1` and reload the dashb
 
 Battery can include a collapsible **Parked consumption** section showing the estimated energy lost while the vehicle is parked. Closed, it always shows today's estimated loss; open, it adds yesterday's loss, time parked, initial/current/lost battery percentage, estimated phantom drain in watts, the equivalent 24-hour loss, vehicle wake-ups, battery health and a daily history — each row only when its data is available, never as a fictitious zero. The section keeps its open or closed state while Home Assistant updates the sensors.
 
-<img src="assets/screenshots/parked-consumption-112-en.svg" alt="Parked consumption section in Home Assistant" width="420">
+<img src="assets/screenshots/parked-consumption-113-en.svg" alt="Parked consumption section in Home Assistant" width="420">
 
 Enable it in the visual editor under Battery → **Parked consumption**, or in YAML. It works with any brand or integration that exposes a parked-energy sensor (kWh; Wh and MWh are converted). All other entities are optional:
 
