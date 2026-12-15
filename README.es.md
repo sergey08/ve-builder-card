@@ -30,9 +30,10 @@ statistics:
     count: 5                                # viajes a mostrar (1-20)
     days: 10                                # días hacia atrás (1-30)
     usable_battery_kwh: 87.5                # opcional, activa la estimación de consumo
+    show_summary: true                      # opcional, resumen de 7 días (activado por defecto)
 ```
 
-Cada dato aparece solo si su fuente está configurada. El consumo es una estimación según la caída de batería y la capacidad útil, así que es grueso en viajes cortos con lecturas de batería en porcentaje entero. La lista depende de cuánto historial conserve Recorder.
+Cada dato aparece solo si su fuente está configurada. El consumo es una estimación según la caída de batería y la capacidad útil, así que es grueso en viajes cortos con lecturas de batería en porcentaje entero. La lista depende de cuánto historial conserve Recorder. En la parte superior del apartado, un resumen de los últimos 7 días (o menos, si `days` es menor) muestra la distancia total, el número de viajes, el consumo medio ponderado por distancia y el viaje más largo, calculado sobre todos los viajes del periodo y no solo los visibles; se oculta con `show_summary: false` o en el editor visual.
 
 **Viajes recientes** y **Cargas recientes** comparten el mismo aspecto y ambos son desplegables como Consumo en estacionamiento: cerrados por defecto mostrando el último viaje o la última carga, y conservan su estado abierto o cerrado ante actualizaciones de sensores.
 

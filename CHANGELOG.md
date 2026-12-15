@@ -1,3 +1,17 @@
+# Unreleased
+
+## English
+
+### Trip summary in Statistics
+
+Recent trips gains a summary at the top of its section: total distance, number of trips, distance-weighted average consumption and longest trip over the last 7 days (or fewer, when the configured history is shorter), calculated over every trip in the period rather than only the visible ones. It uses the existing `statistics.trips` configuration, appears only when there are trips in the period, and each figure is omitted without its source. Hide it with the new `show_summary: false` option or in the visual editor.
+
+## Español
+
+### Resumen de viajes en Estadísticas
+
+Viajes recientes incorpora un resumen en la parte superior de su apartado: distancia total, número de viajes, consumo medio ponderado por distancia y viaje más largo de los últimos 7 días (o menos, si el historial configurado es más corto), calculado sobre todos los viajes del periodo y no solo los visibles. Usa la configuración existente de `statistics.trips`, aparece solo si hay viajes en el periodo y cada dato se omite sin su fuente. Se oculta con la nueva opción `show_summary: false` o en el editor visual.
+
 # **VE Builder Card 1.15.0 - Honest parked consumption! ¡Consumo en estacionamiento honesto!**
 
 ## English

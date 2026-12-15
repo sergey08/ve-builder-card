@@ -2,7 +2,9 @@ import {escape,format,number} from './core.js';
 
 // Recent trips ("Viajes recientes") is opt-in per Statistics block:
 // block.statistics.trips = {enabled, odometer_entity, soc_entity,
-// speed_entity, shift_entity, count, days, usable_battery_kwh}.
+// speed_entity, shift_entity, count, days, usable_battery_kwh,
+// show_summary}. The summary (last 7 days, or fewer when `days` is
+// smaller) is shown unless show_summary is false.
 // Integrations rarely expose trip entities, so trips are rebuilt from
 // Recorder history: gear D/R -> P segments when a shift entity is
 // configured, otherwise odometer increments separated by idle gaps.
@@ -24,6 +26,35 @@ export function tripCount(block){
 export function tripDays(block){
   const value=number(tripOptions(block).days);
   return value===null?10:Math.max(1,Math.min(30,Math.round(value)));
+}
+export function tripSummaryDays(block){
+  return Math.min(7,tripDays(block));
+}
+// Summary over every rebuilt trip in the period, not just the visible
+// `count`: total distance, trip count, distance-weighted mean
+// consumption (estimated energy over the distance with a valid
+// consumption figure) and the longest trip. Figures without a source
+// stay undefined instead of becoming fictitious zeros.
+export function tripsSummary(trips,days=7,now=Date.now()){
+  const period=Math.max(1,Math.min(7,Math.round(number(days)??7)));
+  const cutoff=now-period*86400000;
+  const inPeriod=(trips??[]).filter(trip=>trip.start>=cutoff&&trip.start<=now);
+  if(!inPeriod.length)return null;
+  const withDistance=inPeriod.filter(trip=>trip.distance>0);
+  const withConsumption=withDistance.filter(trip=>Number.isFinite(trip.consumption));
+  const consumptionDistance=withConsumption.reduce((sum,trip)=>sum+trip.distance,0);
+  return {
+    days:period,
+    count:inPeriod.length,
+    distance:withDistance.length
+      ?withDistance.reduce((sum,trip)=>sum+trip.distance,0):undefined,
+    distanceUnit:withDistance[0]?.distanceUnit||inPeriod[0].distanceUnit||'km',
+    consumption:consumptionDistance>0
+      ?withConsumption.reduce((sum,trip)=>sum+trip.consumption*trip.distance,0)/consumptionDistance
+      :undefined,
+    longest:withDistance.length
+      ?withDistance.reduce((best,trip)=>trip.distance>best.distance?trip:best):undefined
+  };
 }
 
 const tripReadings=rows=>(rows??[]).map(row=>{
@@ -175,6 +206,23 @@ export function renderRecentTrips(card,block){
       ?pct(trip.socStart)+' → '+pct(trip.socEnd):'';
     return `<li><div><b>${escape(date.format(trip.start))}</b>${details?`<small>${escape(details)}</small>`:''}</div><div class="ve-recent-amount"><b>${escape(consumption)}</b>${soc?`<small class="ve-trip-soc">${escape(soc)}</small>`:''}</div></li>`;
   }).join('');
+  const summary=tripOptions(block).show_summary===false
+    ?null:tripsSummary(entry?.trips??[],tripSummaryDays(block));
+  const shortDate=new Intl.DateTimeFormat(card.lang,{timeZone,weekday:'short',day:'numeric',month:'short'});
+  const summaryTitle=summary
+    ?(summary.days===1?card.t('Resumen · último día')
+      :card.t('Resumen · últimos {days} días').replace('{days}',format(summary.days,0,card.lang))):'';
+  const summaryCells=summary?[
+    summary.distance!==undefined
+      ?`<div><dt>${escape(card.t('Distancia total'))}</dt><dd>${escape(format(summary.distance,1,card.lang)+' '+summary.distanceUnit)}</dd></div>`:'',
+    `<div><dt>${escape(card.t('Número de viajes'))}</dt><dd>${escape(format(summary.count,0,card.lang))}</dd></div>`,
+    summary.consumption!==undefined
+      ?`<div><dt>${escape(card.t('Consumo medio'))}</dt><dd>${escape(format(summary.consumption,1,card.lang)+' kWh/100 '+summary.distanceUnit)}</dd></div>`:'',
+    summary.longest
+      ?`<div><dt>${escape(card.t('Viaje más largo'))}</dt><dd>${escape(format(summary.longest.distance,1,card.lang)+' '+summary.distanceUnit)}<small>${escape(shortDate.format(summary.longest.start))}</small></dd></div>`:''
+  ].filter(Boolean).join(''):'';
+  const summaryHtml=summary
+    ?`<div class="ve-trip-summary"><p class="ve-trip-summary-title">${escape(summaryTitle)}</p><dl>${summaryCells}</dl></div>`:'';
   const message=entry?.loading?'Cargando viajes…':entry?.error?'Viajes no disponibles.':'No hay viajes en este periodo.';
   const last=trips[0];
   const lastSummary=last?[card.t('Último viaje'),date.format(last.start),
@@ -192,7 +240,14 @@ export function renderRecentTrips(card,block){
     .ve-recent-trips li:last-child{border-bottom:0;padding-bottom:0}
     .ve-recent-trips small{display:block;color:var(--secondary-text-color);margin-top:1px;line-height:1.25}
     .ve-trip-note{margin:6px 0 0;color:var(--secondary-text-color);font-size:11px;line-height:1.4}
+    .ve-trip-summary{padding:2px 2px 8px;border-bottom:1px solid var(--divider-color);margin-bottom:2px}
+    .ve-trip-summary-title{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--secondary-text-color)}
+    .ve-trip-summary dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}
+    .ve-trip-summary dt{color:var(--secondary-text-color);font-size:11px;line-height:1.25}
+    .ve-trip-summary dd{margin:1px 0 0;font-size:15px;font-weight:700;white-space:nowrap}
+    .ve-trip-summary dd small{font-weight:400}
   </style><details class="ve-recent-trips" data-recent-trips="${escape(block.id)}"${card._recentTripsOpen?.has(block.id)?' open':''}><summary><h3>${escape(card.t('Viajes recientes'))}</h3>${lastSummary?`<span class="ve-trip-last">${escape(lastSummary)}</span>`:''}</summary>
+    ${summaryHtml}
     ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(card.t(message))}</small>`}
-    ${trips.some(trip=>trip.consumption!==undefined)?`<p class="ve-trip-note">${escape(card.t('Consumo estimado según la caída de batería.'))}</p>`:''}</details>`;
+    ${(trips.some(trip=>trip.consumption!==undefined)||summary?.consumption!==undefined)?`<p class="ve-trip-note">${escape(card.t('Consumo estimado según la caída de batería.'))}</p>`:''}</details>`;
 }

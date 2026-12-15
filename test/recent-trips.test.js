@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
-import {tripsEnabled,tripCount,tripDays,buildTrips,renderRecentTrips} from '../src/trips.js';
+import {tripsEnabled,tripCount,tripDays,tripSummaryDays,tripsSummary,buildTrips,renderRecentTrips} from '../src/trips.js';
 import {translate,missingTranslations} from '../src/i18n.js';
 import {exportCard,inspectCardImport} from '../src/transfer.js';
 
@@ -158,10 +158,11 @@ test('rendered list honours count and reports empty or loading states',()=>{
 });
 
 test('trips configuration survives export and clears entities when sharing',()=>{
-  const config={blocks:[{id:'stats',type:'statistics',statistics:{trips:options}}]};
+  const config={blocks:[{id:'stats',type:'statistics',statistics:{trips:{...options,show_summary:false}}}]};
   const {config:imported}=inspectCardImport(exportCard(config));
   assert.equal(imported.blocks[0].statistics.trips.odometer_entity,'sensor.odometer');
   assert.equal(imported.blocks[0].statistics.trips.usable_battery_kwh,87.5);
+  assert.equal(imported.blocks[0].statistics.trips.show_summary,false);
   const shared=JSON.parse(exportCard(config,{includeEntities:false}));
   assert.equal(shared.card.blocks[0].statistics.trips.odometer_entity,'');
   assert.equal(shared.card.blocks[0].statistics.trips.shift_entity,'');
@@ -172,12 +173,100 @@ test('trip strings are translated in every supported language',()=>{
   const keys=['Viajes recientes','en movimiento','Cargando viajes…','Viajes no disponibles.',
     'No hay viajes en este periodo.','Consumo estimado según la caída de batería.','Última carga',
     'Mostrar viajes recientes','Sensor de velocidad (opcional)','Sensor de marcha (opcional)',
-    'Viajes a mostrar','Días hacia atrás','Capacidad útil de la batería · kWh (opcional)','Último viaje'];
+    'Viajes a mostrar','Días hacia atrás','Capacidad útil de la batería · kWh (opcional)','Último viaje',
+    'Resumen · últimos {days} días','Resumen · último día','Distancia total','Número de viajes',
+    'Consumo medio','Viaje más largo','Mostrar resumen de viajes'];
   // A Portuguese cognate is legitimately identical to Spanish.
-  const identical={pt:['Sensor de marcha (opcional)']};
+  const identical={pt:['Sensor de marcha (opcional)'],it:['Consumo medio']};
   for(const lang of ['en','pt','fr','de','it','nl'])
     for(const key of keys)if(!identical[lang]?.includes(translate(key,lang)))
       assert.notEqual(translate(key,lang),key,`${lang}: ${key}`);
+});
+
+
+test('trip summary weights consumption by distance over the last 7 days',()=>{
+  const now=T+30*24*60*min;
+  const day=24*60*min;
+  const trip=(start,distance,consumption)=>({start,distance,consumption,distanceUnit:'km'});
+  const trips=[
+    trip(now-1*day,100,10),
+    trip(now-2*day,50,20),
+    trip(now-3*day,50,undefined),
+    trip(now-8*day,500,5),
+    trip(now+day,500,5)
+  ];
+  const summary=tripsSummary(trips,7,now);
+  assert.equal(summary.days,7);
+  assert.equal(summary.count,3);
+  assert.equal(summary.distance,200);
+  // Weighted by the distance with a valid figure: (10*100+20*50)/150,
+  // not the plain mean and not diluted by the trip without consumption.
+  assert.ok(Math.abs(summary.consumption-2000/150)<1e-9);
+  assert.equal(summary.longest.distance,100);
+  assert.equal(summary.longest.start,now-1*day);
+  // A shorter configured history shortens the period.
+  const shorter=tripsSummary(trips,2,now);
+  assert.equal(shorter.days,2);
+  assert.equal(shorter.count,2);
+  assert.equal(shorter.distance,150);
+  assert.equal(tripSummaryDays({statistics:{trips:{days:3}}}),3);
+  assert.equal(tripSummaryDays({statistics:{trips:{days:30}}}),7);
+  assert.equal(tripSummaryDays({statistics:{trips:{}}}),7);
+});
+
+test('trip summary omits figures without a source and keeps miles',()=>{
+  const now=T+30*24*60*min;
+  assert.equal(tripsSummary([],7,now),null);
+  assert.equal(tripsSummary([{start:now-8*24*60*min,distance:10}],7,now),null);
+  const noConsumption=tripsSummary([
+    {start:now-60*min,distance:12.5,distanceUnit:'mi'},
+    {start:now-120*min,distance:7.5,distanceUnit:'mi'}
+  ],7,now);
+  assert.equal(noConsumption.distance,20);
+  assert.equal(noConsumption.distanceUnit,'mi');
+  assert.equal(noConsumption.consumption,undefined);
+  assert.equal(noConsumption.longest.distance,12.5);
+  // Gear-only trips: count only, no fictitious distance or consumption.
+  const gearOnly=tripsSummary([{start:now-60*min}],7,now);
+  assert.equal(gearOnly.count,1);
+  assert.equal(gearOnly.distance,undefined);
+  assert.equal(gearOnly.consumption,undefined);
+  assert.equal(gearOnly.longest,undefined);
+});
+
+test('rendered summary covers the whole period, not just visible trips',()=>{
+  const now=Date.now();
+  const day=86400000;
+  const trip=(ageDays,distance,consumption)=>({start:now-ageDays*day,end:now-ageDays*day+3600000,
+    distance,distanceUnit:'km',consumption,socStart:50,socEnd:45});
+  const trips=[trip(0,10,20),trip(1,100,10),trip(2,50,20),trip(9,500,5)];
+  const card={lang:'es',_hass:{config:{time_zone:'UTC'}},
+    t:value=>translate(value,'es'),
+    _recentTrips:new Map([['stats',{trips}]])};
+  const block=patch=>({id:'stats',type:'statistics',
+    statistics:{trips:{...options,count:1,...patch}}});
+  const html=renderRecentTrips(card,block({}));
+  // Only one trip row is visible, but the summary totals all three
+  // trips inside 7 days and excludes the 9-day-old one.
+  assert.equal((html.match(/<li>/g)??[]).length,1);
+  assert.match(html,/Resumen · últimos 7 días/);
+  assert.match(html,/Distancia total/);
+  assert.match(html,/160,0 km/);
+  assert.match(html,/Número de viajes/);
+  assert.match(html,/Consumo medio/);
+  assert.match(html,/13,8 kWh\/100 km/);
+  assert.match(html,/Viaje más largo/);
+  assert.match(html,/100,0 km/);
+  assert.match(html,/\.ve-trip-summary dd\{[^}]*white-space:nowrap/);
+  // Opt-out hides it; a shorter history labels the real period.
+  assert.doesNotMatch(renderRecentTrips(card,block({show_summary:false})),/class="ve-trip-summary"/);
+  const shorter=renderRecentTrips(card,block({days:2}));
+  assert.match(shorter,/Resumen · últimos 2 días/);
+  assert.match(shorter,/110,0 km/);
+  // No trips in the period: no summary, just the empty message.
+  const empty=renderRecentTrips({...card,_recentTrips:new Map([['stats',{trips:[trip(9,500,5)]}]])},
+    block({}));
+  assert.doesNotMatch(empty,/class="ve-trip-summary"/);
 });
 
 test('recent charges collapses and keeps its open state across updates',()=>{

@@ -30,9 +30,10 @@ statistics:
     count: 5                                # trips to show (1-20)
     days: 10                                # days back (1-30)
     usable_battery_kwh: 87.5                # optional, enables consumption estimate
+    show_summary: true                      # optional, 7-day summary (default on)
 ```
 
-Each figure appears only when its source is configured. Consumption is an estimate from the battery drop and the usable capacity, so it is coarse on short trips with whole-percent battery readings. The list depends on how much state history Recorder retains.
+Each figure appears only when its source is configured. Consumption is an estimate from the battery drop and the usable capacity, so it is coarse on short trips with whole-percent battery readings. The list depends on how much state history Recorder retains. At the top of the section, a summary of the last 7 days (or fewer, when `days` is smaller) shows the total distance, number of trips, distance-weighted average consumption and longest trip, calculated over every trip in the period rather than only the visible ones; hide it with `show_summary: false` or in the visual editor.
 
 **Recent trips** and **Recent charges** share the same look and are both collapsible like Parked consumption: closed by default showing the last trip or charge, and they keep their open or closed state across sensor updates.
 

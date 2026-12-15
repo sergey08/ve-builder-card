@@ -2683,3 +2683,16 @@ for(const [key,labels] of Object.entries({
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
+
+for(const [key,labels] of Object.entries({
+  'Resumen · últimos {days} días':['Summary · last {days} days','Resumo · últimos {days} dias','Résumé · {days} derniers jours','Zusammenfassung · letzte {days} Tage','Riepilogo · ultimi {days} giorni','Samenvatting · laatste {days} dagen'],
+  'Resumen · último día':['Summary · last day','Resumo · último dia','Résumé · dernier jour','Zusammenfassung · letzter Tag','Riepilogo · ultimo giorno','Samenvatting · laatste dag'],
+  'Distancia total':['Total distance','Distância total','Distance totale','Gesamtstrecke','Distanza totale','Totale afstand'],
+  'Número de viajes':['Number of trips','Número de viagens','Nombre de trajets','Anzahl der Fahrten','Numero di viaggi','Aantal ritten'],
+  'Consumo medio':['Average consumption','Consumo médio','Consommation moyenne','Durchschnittsverbrauch','Consumo medio','Gemiddeld verbruik'],
+  'Viaje más largo':['Longest trip','Viagem mais longa','Trajet le plus long','Längste Fahrt','Viaggio più lungo','Langste rit'],
+  'Mostrar resumen de viajes':['Show trip summary','Mostrar resumo de viagens','Afficher le résumé des trajets','Fahrtenzusammenfassung anzeigen','Mostra riepilogo viaggi','Rittensamenvatting tonen']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}
