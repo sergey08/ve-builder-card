@@ -76,7 +76,7 @@ export function batteryChargeSummary(sources,vehicleEntity,states){
 // Parked consumption ("Consumo en estacionamiento") is opt-in per Battery
 // block: block.battery.parked = {enabled, entity, yesterday_entity,
 // soc_entity, initial_soc_entity, parked_since_entity,
-// parked_duration_entity, wakeups_entity, show_chart, chart_hours,
+// parked_duration_entity, wakeups_entity, soh_entity,
 // position}. It works with any integration that exposes a parked-energy
 // sensor (kWh, optionally Wh/MWh). Native attributes are preferred over
 // derived values (e.g. XPengTK yesterday_kwh / soc_drop_percent_today);
@@ -84,6 +84,16 @@ export function batteryChargeSummary(sources,vehicleEntity,states){
 export function parkedOptions(block){
   const options=block?.battery?.parked;
   return options&&typeof options==='object'&&!Array.isArray(options)?options:{};
+}
+export function parkedHistoryDays(block){
+  const value=number(parkedOptions(block).history_days);
+  if(value===null)return 7;
+  return Math.max(0,Math.min(30,Math.round(value)));
+}
+// Mean of complete days only: today is partial and would drag the average.
+export function parkedDailyAverage(days){
+  const complete=(days??[]).filter(day=>!day.today&&Number.isFinite(day.kwh));
+  return complete.length?complete.reduce((sum,day)=>sum+day.kwh,0)/complete.length:undefined;
 }
 export function parkedEnabled(block){
   const options=parkedOptions(block);
@@ -167,28 +177,9 @@ export function parkedConsumption(block,sources,states,now=Date.now()){
     entity,todayKwh,yesterdayKwh,parkedHours:hours,initialSoc,currentSoc,socDrop,
     phantomW,per24hKwh:phantomW!==undefined?phantomW*24/1000:undefined,
     wakeups:wakeups!==null&&wakeups>=0?Math.round(wakeups):undefined,
-    showChart:options.show_chart!==false,
+    soh:soc(options.soh_entity),historyDays:parkedHistoryDays(block),
     position:['before_modes','before_limits'].includes(options.position)?options.position:'bottom'
   };
-}
-export function parkedChartEntity(block,sources){
-  const options=parkedOptions(block);
-  return options.soc_entity||sources?.level||options.entity;
-}
-// History window for the chart: since parking started when that is known
-// and recent, otherwise the configured number of hours (default 24).
-export function parkedChartRequest(block,sources,states,now=Date.now()){
-  if(!parkedEnabled(block)||parkedOptions(block).show_chart===false)return null;
-  const entity=parkedChartEntity(block,sources);
-  if(!entity)return null;
-  const since=parkedSinceMs(block,states);
-  if(since!==undefined&&since<now&&now-since<=7*86400000)return {entity,startMs:since};
-  const hours=number(parkedOptions(block).chart_hours);
-  // Bucket the window start to 5 minutes: an exact "now" start changes on
-  // every state update, which refetched history and re-rendered the card
-  // constantly (and could resurrect the open section while closing it).
-  const startMs=Math.floor((now-(hours!==null&&hours>0?Math.min(hours,168):24)*3600000)/300000)*300000;
-  return {entity,startMs};
 }
 function parkedDurationText(hours,lang){
   const minutes=Math.round(hours*60);
@@ -197,24 +188,24 @@ function parkedDurationText(hours,lang){
   const parts=[days?format(days,0,lang)+' d':'',Math.floor(rest/60)?format(Math.floor(rest/60),0,lang)+' h':'',rest%60?format(rest%60,0,lang)+' min':''].filter(Boolean);
   return parts.join(' ')||format(0,0,lang)+' min';
 }
-function parkedChart(card,block,data){
-  const entry=card._parkedHistory?.get(block.id);
-  const points=(entry?.points??[]).filter(point=>Number.isFinite(point.time)&&Number.isFinite(point.value));
-  if(points.length<2)
-    return `<p class="parked-note" role="status">${escape(card.t(entry?.loading?'Cargando historial…':'Sin datos de historial para el gráfico.'))}</p>`;
-  const step=Math.ceil(points.length/200);
-  const sampled=points.filter((_,index)=>index%step===0||index===points.length-1);
-  const values=sampled.map(point=>point.value);
-  let min=Math.min(...values),max=Math.max(...values);
-  if(max-min<1){const mid=(max+min)/2;min=mid-0.5;max=mid+0.5;}
-  const start=sampled[0].time,end=sampled.at(-1).time,span=Math.max(1,end-start);
-  const coords=sampled.map(point=>`${(8+(point.time-start)/span*304).toFixed(1)},${(78-(point.value-min)/(max-min)*68).toFixed(1)}`).join(' ');
-  const unit=entry.unit??'%';
-  const label=escape(card.t('Evolución de la batería'));
-  return `<figure class="parked-chart"><figcaption>${label}</figcaption>
-    <svg viewBox="0 0 320 88" role="img" aria-label="${label}: ${escape(format(values[0],0,card.lang))} ${escape(unit)} – ${escape(format(values.at(-1),0,card.lang))} ${escape(unit)}">
-    <polyline points="${coords}" fill="none" stroke="var(--primary-color)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
-    <div class="parked-chart-axis"><span>${escape(format(max,Number.isInteger(max)?0:1,card.lang))} ${escape(unit)}</span><span>${escape(format(min,Number.isInteger(min)?0:1,card.lang))} ${escape(unit)}</span></div></figure>`;
+function parkedDaily(card,block,data){
+  if(!data.historyDays)return '';
+  const entry=card._parkedDaily?.get(block.id);
+  const days=(entry?.days??[]).filter(day=>Number.isFinite(day.kwh));
+  if(days.length<2)return '';
+  const max=Math.max(...days.map(day=>day.kwh),0.001);
+  const weekday=new Intl.DateTimeFormat(card.lang,{weekday:'narrow',timeZone:'UTC'});
+  const full=new Intl.DateTimeFormat(card.lang,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+  const bars=days.map(day=>{
+    const date=new Date(day.date+'T00:00:00Z');
+    const label=`${full.format(date)}: ${format(day.kwh,2,card.lang)} kWh`;
+    return `<div class="parked-day${day.today?' parked-today':''}" title="${escape(label)}"><span class="parked-bar" style="height:${Math.max(3,day.kwh/max*100).toFixed(1)}%"></span><small>${escape(weekday.format(date))}</small></div>`;
+  }).join('');
+  const average=parkedDailyAverage(days);
+  const averageRow=average!==undefined
+    ?`<div class="parked-row"><span>${escape(card.t('Media diaria'))}</span><strong>${escape(format(average,2,card.lang)+' kWh')}</strong></div>`:'';
+  return `<figure class="parked-daily"><figcaption>${escape(card.t('Histórico diario'))}</figcaption>
+    <div class="parked-days" role="img" aria-label="${escape(card.t('Histórico diario'))}">${bars}</div>${averageRow}</figure>`;
 }
 export function renderParkedConsumption(card,block,sources){
   const data=parkedConsumption(block,sources,card.state);
@@ -237,7 +228,7 @@ export function renderParkedConsumption(card,block,sources){
   ].join('');
   return `<details class="parked-consumption" data-parked-consumption="${escape(block.id)}"${card._parkedOpen?.has(block.id)?' open':''}>
     <summary><span>${t('Consumo en estacionamiento')}</span><span class="parked-summary">${t('Energía perdida estimada')}: <strong>${escape(summary)}</strong></span></summary>
-    <div class="parked-body">${rows}${data.showChart?parkedChart(card,block,data):''}
+    <div class="parked-body">${rows}${parkedDaily(card,block,data)}
     <p class="parked-note">${t('Estimación según el sensor configurado. El acumulado de hoy puede incluir varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma.')}</p></div>
   </details>`;
 }
@@ -270,6 +261,8 @@ export function renderBattery(card,block,sources,renderSection){
   const liveLabel=charging?'Cargando':connected?'Conectado':connector==='off'?'Desconectado':'Sin datos';
   const pct=level===null?'—':format(level,0,card.lang)+' %';
   const heatButton=(op,icon,label)=>`<button type="button" data-battery-heat="${op}" ${batteryPreheatAction(block,card._hass,op)?'':'disabled'}><ha-icon icon="mdi:${icon}"></ha-icon>${t(label)}</button>`;
+  const sohRaw=number(state[options.soh_entity||options.parked?.soh_entity]?.state);
+  const soh=sohRaw!==null&&sohRaw>=0&&sohRaw<=100?sohRaw:undefined;
   const parked=renderParkedConsumption(card,block,sources);
   const parkedPosition=parkedOptions(block).position;
   const parkedAt=slot=>parked&&(parkedPosition===slot||(slot==='bottom'&&!['before_modes','before_limits'].includes(parkedPosition)))?parked:'';
@@ -289,6 +282,7 @@ export function renderBattery(card,block,sources,renderSection){
         <span class="battery-pack"><span class="battery-glow" style="width:${level??0}%"></span>${charging?`<span class="battery-flow" style="animation-delay:-${Date.now()%1800}ms"></span>`:''}</span>
         <strong class="battery-soc" aria-hidden="true">${escape(pct)}</strong>
       </button>
+      ${soh!==undefined?`<div class="battery-soh"><ha-icon icon="mdi:heart-pulse"></ha-icon><span>${t('Salud de la batería')}</span><strong>${escape(format(soh,Number.isInteger(soh)?0:1,card.lang)+' %')}</strong></div>`:''}
       ${options.show_preheating===true?`<div class="battery-preheat ${status==='on'?'battery-heat-active':''}"><div><ha-icon icon="mdi:thermometer"></ha-icon><strong>${t('Precalentamiento')}</strong><span role="status">${t(heatLabel)}</span></div><div class="battery-preheat-buttons">${heatButton('start','heat-wave','Iniciar')}${heatButton('stop','stop-circle-outline','Detener')}</div></div>`:''}
     </div>
     ${summary.target!==undefined||summary.energy!==undefined||wait?`<div class="battery-summary">
@@ -327,6 +321,8 @@ export const batteryStyles=`
 .battery-panel .battery-summary strong{color:var(--primary-text-color);font-size:13px;line-height:1.25;font-weight:700}
 .battery-summary ha-icon{--mdc-icon-size:16px}
 .battery-top{display:grid;align-items:center;gap:8px}
+.battery-soh{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
+.battery-soh strong{color:var(--primary-text-color);font-variant-numeric:tabular-nums}
 .battery-illustration{display:block;width:100%;position:relative;isolation:isolate;overflow:hidden;border-radius:10px;background:transparent}
 .battery-illustration img{display:block;width:100%;height:auto}
 .battery-pack{position:absolute;inset:29.5% 22.5% 21.5% 25.1%;clip-path:polygon(7% 0,93% 0,97% 11%,100% 84%,98% 100%,2% 100%,0% 87%,4% 12%);mix-blend-mode:screen}
@@ -380,9 +376,12 @@ export const batteryStyles=`
 .parked-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:2px 0;font-size:13px}
 .parked-row span{color:var(--secondary-text-color)}
 .parked-row strong{color:var(--primary-text-color);font-variant-numeric:tabular-nums;text-align:end}
-.parked-chart{margin:6px 0 2px}
-.parked-chart figcaption{color:var(--secondary-text-color);font-size:12px;margin-bottom:2px}
-.parked-chart svg{display:block;width:100%;height:auto}
-.parked-chart-axis{display:flex;justify-content:space-between;color:var(--secondary-text-color);font-size:11px}
+.parked-daily{margin:8px 0 2px}
+.parked-daily figcaption{color:var(--secondary-text-color);font-size:12px;margin-bottom:4px}
+.parked-days{display:flex;align-items:flex-end;gap:4px;height:64px}
+.parked-day{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:2px}
+.parked-bar{display:block;width:100%;max-width:28px;border-radius:3px 3px 0 0;background:var(--primary-color);opacity:.75}
+.parked-today .parked-bar{opacity:.35}
+.parked-day small{color:var(--secondary-text-color);font-size:10px;line-height:1}
 .parked-note{margin:4px 0 0;color:var(--secondary-text-color);font-size:11px;line-height:1.4}
 `;

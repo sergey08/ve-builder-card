@@ -73,7 +73,7 @@ In HACS or Marketplace, update VE Builder Card to `v1.10.1` and reload the dashb
 
 #### Parked consumption
 
-Battery can include a collapsible **Parked consumption** section showing the estimated energy lost while the vehicle is parked. Closed, it always shows today's estimated loss; open, it adds yesterday's loss, time parked, initial/current/lost battery percentage, estimated phantom drain in watts, the equivalent 24-hour loss, vehicle wake-ups and a battery trend chart — each row only when its data is available, never as a fictitious zero. The section keeps its open or closed state while Home Assistant updates the sensors.
+Battery can include a collapsible **Parked consumption** section showing the estimated energy lost while the vehicle is parked. Closed, it always shows today's estimated loss; open, it adds yesterday's loss, time parked, initial/current/lost battery percentage, estimated phantom drain in watts, the equivalent 24-hour loss, vehicle wake-ups, battery health and a daily history — each row only when its data is available, never as a fictitious zero. The section keeps its open or closed state while Home Assistant updates the sensors.
 
 <img src="assets/screenshots/parked-consumption-112-en.svg" alt="Parked consumption section in Home Assistant" width="420">
 
@@ -90,12 +90,11 @@ battery:
     parked_since_entity: sensor.parked_since  # optional timestamp
     parked_duration_entity: sensor.parked_for # optional duration (unit-less means hours)
     wakeups_entity: counter.vehicle_wakeups   # optional counter
-    show_chart: true
-    chart_hours: 24
+    history_days: 7   # daily history bars (0 = off, max 30)
     position: bottom  # before_modes | before_limits | bottom
 ```
 
-With XPengTK 0.7.13 or later, select its `parked_consumption` sensor: the card reuses its native `yesterday_kwh` and `soc_drop_percent_today` attributes instead of recalculating them. XPengTK has no native wake-up counter, so wake-ups only appear if you configure a counter entity (or your sensor exposes a `wake_count` attribute). Phantom drain and the 24-hour equivalent are estimates derived from today's loss and the configured parked time, so they are only shown when a parked-since or duration entity provides at least 15 minutes; today's total may cover several parking sessions and not all of the loss is phantom drain. The chart uses Home Assistant history for the battery level since parking started, or the last `chart_hours` (default 24). Drag the section's six-dot handle in the editor — or use Alt + arrow keys, or the **Section position** selector — to place it before the charging modes, before the charge limits, or at the end of Battery. Existing configurations are unchanged until you enable the section.
+With XPengTK 0.7.13 or later, select its `parked_consumption` sensor: the card reuses its native `yesterday_kwh` and `soc_drop_percent_today` attributes instead of recalculating them. XPengTK has no native wake-up counter, so wake-ups only appear if you configure a counter entity (or your sensor exposes a `wake_count` attribute). Phantom drain and the 24-hour equivalent are estimates derived from today's loss and the configured parked time, so they are only shown when a parked-since or duration entity provides at least 15 minutes; today's total may cover several parking sessions and not all of the loss is phantom drain. A daily history (7 days by default, `history_days` up to 30, 0 to hide) shows one bar per day from long-term statistics plus the daily average of complete days; today is faded as a partial day, and sensors without long-term statistics omit it. Drag the section's six-dot handle in the editor — or use Alt + arrow keys, or the **Section position** selector — to place it before the charging modes, before the charge limits, or at the end of Battery. Existing configurations are unchanged until you enable the section.
 
 ## Install from the Marketplace
 
