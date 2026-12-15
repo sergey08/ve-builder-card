@@ -1,4 +1,4 @@
-# Unreleased
+# **VE Builder Card 1.16.0 - Trip summary and smarter editor! ¡Resumen de viajes y editor más listo!**
 
 ## English
 
