@@ -2691,7 +2691,8 @@ for(const [key,labels] of Object.entries({
   'Número de viajes':['Number of trips','Número de viagens','Nombre de trajets','Anzahl der Fahrten','Numero di viaggi','Aantal ritten'],
   'Consumo medio':['Average consumption','Consumo médio','Consommation moyenne','Durchschnittsverbrauch','Consumo medio','Gemiddeld verbruik'],
   'Viaje más largo':['Longest trip','Viagem mais longa','Trajet le plus long','Längste Fahrt','Viaggio più lungo','Langste rit'],
-  'Mostrar resumen de viajes':['Show trip summary','Mostrar resumo de viagens','Afficher le résumé des trajets','Fahrtenzusammenfassung anzeigen','Mostra riepilogo viaggi','Rittensamenvatting tonen']
+  'Mostrar resumen de viajes':['Show trip summary','Mostrar resumo de viagens','Afficher le résumé des trajets','Fahrtenzusammenfassung anzeigen','Mostra riepilogo viaggi','Rittensamenvatting tonen'],
+  'Días del resumen de viajes':['Trip summary days','Dias do resumo de viagens','Jours du résumé des trajets','Tage der Fahrtenzusammenfassung','Giorni del riepilogo viaggi','Dagen van de rittensamenvatting']
 })){
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);

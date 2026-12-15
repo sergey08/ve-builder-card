@@ -3,8 +3,9 @@ import {escape,format,number} from './core.js';
 // Recent trips ("Viajes recientes") is opt-in per Statistics block:
 // block.statistics.trips = {enabled, odometer_entity, soc_entity,
 // speed_entity, shift_entity, count, days, usable_battery_kwh,
-// show_summary}. The summary (last 7 days, or fewer when `days` is
-// smaller) is shown unless show_summary is false.
+// show_summary, summary_days}. The summary (last `summary_days`,
+// 7 by default, or fewer when `days` is smaller) is shown unless
+// show_summary is false.
 // Integrations rarely expose trip entities, so trips are rebuilt from
 // Recorder history: gear D/R -> P segments when a shift entity is
 // configured, otherwise odometer increments separated by idle gaps.
@@ -28,7 +29,10 @@ export function tripDays(block){
   return value===null?10:Math.max(1,Math.min(30,Math.round(value)));
 }
 export function tripSummaryDays(block){
-  return Math.min(7,tripDays(block));
+  const value=number(tripOptions(block).summary_days);
+  const requested=value===null?7:Math.max(1,Math.min(30,Math.round(value)));
+  // The summary can only cover history that was actually loaded.
+  return Math.min(requested,tripDays(block));
 }
 // Summary over every rebuilt trip in the period, not just the visible
 // `count`: total distance, trip count, distance-weighted mean
@@ -36,7 +40,7 @@ export function tripSummaryDays(block){
 // consumption figure) and the longest trip. Figures without a source
 // stay undefined instead of becoming fictitious zeros.
 export function tripsSummary(trips,days=7,now=Date.now()){
-  const period=Math.max(1,Math.min(7,Math.round(number(days)??7)));
+  const period=Math.max(1,Math.min(30,Math.round(number(days)??7)));
   const cutoff=now-period*86400000;
   const inPeriod=(trips??[]).filter(trip=>trip.start>=cutoff&&trip.start<=now);
   if(!inPeriod.length)return null;

@@ -549,7 +549,8 @@ export class VEBuilderEditor extends HTMLElement {
         count:'Viajes a mostrar',
         days:'Días hacia atrás',
         usable_battery_kwh:'Capacidad útil de la batería · kWh (opcional)',
-        show_summary:'Mostrar resumen de viajes'
+        show_summary:'Mostrar resumen de viajes',
+        summary_days:'Días del resumen de viajes'
       };
       const updateTrips=patch=>{
         const refresh='enabled' in patch&&patch.enabled!==block.statistics?.trips?.enabled;
@@ -561,10 +562,10 @@ export class VEBuilderEditor extends HTMLElement {
       this.form(tripsPanel,{enabled:tripsEnabled},[bool('enabled')],updateTrips)
         .computeLabel=field=>this.t(tripLabels[field.name]);
       if(tripsEnabled){
-        const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,...trips},[
+        const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,summary_days:7,...trips},[
           entity('odometer_entity','sensor'),entity('soc_entity','sensor'),
           entity('speed_entity','sensor'),entity('shift_entity',['sensor','select']),
-          numeric('count',1,20),numeric('days',1,30),bool('show_summary'),
+          numeric('count',1,20),numeric('days',1,30),bool('show_summary'),numeric('summary_days',1,30),
           numeric('usable_battery_kwh',0,300,0.1)
         ],updateTrips,{labels:tripLabels});
         tripsForm.computeLabel=field=>this.t(tripLabels[field.name]);

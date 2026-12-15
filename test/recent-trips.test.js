@@ -158,11 +158,12 @@ test('rendered list honours count and reports empty or loading states',()=>{
 });
 
 test('trips configuration survives export and clears entities when sharing',()=>{
-  const config={blocks:[{id:'stats',type:'statistics',statistics:{trips:{...options,show_summary:false}}}]};
+  const config={blocks:[{id:'stats',type:'statistics',statistics:{trips:{...options,show_summary:false,summary_days:30}}}]};
   const {config:imported}=inspectCardImport(exportCard(config));
   assert.equal(imported.blocks[0].statistics.trips.odometer_entity,'sensor.odometer');
   assert.equal(imported.blocks[0].statistics.trips.usable_battery_kwh,87.5);
   assert.equal(imported.blocks[0].statistics.trips.show_summary,false);
+  assert.equal(imported.blocks[0].statistics.trips.summary_days,30);
   const shared=JSON.parse(exportCard(config,{includeEntities:false}));
   assert.equal(shared.card.blocks[0].statistics.trips.odometer_entity,'');
   assert.equal(shared.card.blocks[0].statistics.trips.shift_entity,'');
@@ -175,7 +176,7 @@ test('trip strings are translated in every supported language',()=>{
     'Mostrar viajes recientes','Sensor de velocidad (opcional)','Sensor de marcha (opcional)',
     'Viajes a mostrar','Días hacia atrás','Capacidad útil de la batería · kWh (opcional)','Último viaje',
     'Resumen · últimos {days} días','Resumen · último día','Distancia total','Número de viajes',
-    'Consumo medio','Viaje más largo','Mostrar resumen de viajes'];
+    'Consumo medio','Viaje más largo','Mostrar resumen de viajes','Días del resumen de viajes'];
   // A Portuguese cognate is legitimately identical to Spanish.
   const identical={pt:['Sensor de marcha (opcional)'],it:['Consumo medio']};
   for(const lang of ['en','pt','fr','de','it','nl'])
@@ -212,6 +213,16 @@ test('trip summary weights consumption by distance over the last 7 days',()=>{
   assert.equal(tripSummaryDays({statistics:{trips:{days:3}}}),3);
   assert.equal(tripSummaryDays({statistics:{trips:{days:30}}}),7);
   assert.equal(tripSummaryDays({statistics:{trips:{}}}),7);
+  // Configurable period, clamped to the loaded history and to 1-30.
+  assert.equal(tripSummaryDays({statistics:{trips:{days:30,summary_days:30}}}),30);
+  assert.equal(tripSummaryDays({statistics:{trips:{days:10,summary_days:30}}}),10);
+  assert.equal(tripSummaryDays({statistics:{trips:{days:30,summary_days:1}}}),1);
+  assert.equal(tripSummaryDays({statistics:{trips:{days:30,summary_days:99}}}),30);
+  assert.equal(tripSummaryDays({statistics:{trips:{days:30,summary_days:'x'}}}),7);
+  const month=tripsSummary(trips,30,now);
+  assert.equal(month.days,30);
+  assert.equal(month.count,4);
+  assert.equal(month.distance,700);
 });
 
 test('trip summary omits figures without a source and keeps miles',()=>{
@@ -263,6 +274,15 @@ test('rendered summary covers the whole period, not just visible trips',()=>{
   const shorter=renderRecentTrips(card,block({days:2}));
   assert.match(shorter,/Resumen · últimos 2 días/);
   assert.match(shorter,/110,0 km/);
+  // A 30-day summary includes the 9-day-old trip when history covers
+  // it, and the label is trimmed to the loaded days otherwise.
+  const month=renderRecentTrips(card,block({days:30,summary_days:30}));
+  assert.match(month,/Resumen · últimos 30 días/);
+  assert.match(month,/660,0 km/);
+  const trimmed=renderRecentTrips(card,block({days:10,summary_days:30}));
+  assert.match(trimmed,/Resumen · últimos 10 días/);
+  const oneDay=renderRecentTrips(card,block({days:30,summary_days:1}));
+  assert.match(oneDay,/Resumen · último día/);
   // No trips in the period: no summary, just the empty message.
   const empty=renderRecentTrips({...card,_recentTrips:new Map([['stats',{trips:[trip(9,500,5)]}]])},
     block({}));

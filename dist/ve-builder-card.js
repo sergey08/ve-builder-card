@@ -2693,7 +2693,8 @@ for(const [key,labels] of Object.entries({
   'Número de viajes':['Number of trips','Número de viagens','Nombre de trajets','Anzahl der Fahrten','Numero di viaggi','Aantal ritten'],
   'Consumo medio':['Average consumption','Consumo médio','Consommation moyenne','Durchschnittsverbrauch','Consumo medio','Gemiddeld verbruik'],
   'Viaje más largo':['Longest trip','Viagem mais longa','Trajet le plus long','Längste Fahrt','Viaggio più lungo','Langste rit'],
-  'Mostrar resumen de viajes':['Show trip summary','Mostrar resumo de viagens','Afficher le résumé des trajets','Fahrtenzusammenfassung anzeigen','Mostra riepilogo viaggi','Rittensamenvatting tonen']
+  'Mostrar resumen de viajes':['Show trip summary','Mostrar resumo de viagens','Afficher le résumé des trajets','Fahrtenzusammenfassung anzeigen','Mostra riepilogo viaggi','Rittensamenvatting tonen'],
+  'Días del resumen de viajes':['Trip summary days','Dias do resumo de viagens','Jours du résumé des trajets','Tage der Fahrtenzusammenfassung','Giorni del riepilogo viaggi','Dagen van de rittensamenvatting']
 })){
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
@@ -2708,7 +2709,7 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.16.0-beta.2';
+const VERSION = '1.16.0-beta.3';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -3935,7 +3936,8 @@ class VEBuilderEditor extends HTMLElement {
         count:'Viajes a mostrar',
         days:'Días hacia atrás',
         usable_battery_kwh:'Capacidad útil de la batería · kWh (opcional)',
-        show_summary:'Mostrar resumen de viajes'
+        show_summary:'Mostrar resumen de viajes',
+        summary_days:'Días del resumen de viajes'
       };
       const updateTrips=patch=>{
         const refresh='enabled' in patch&&patch.enabled!==block.statistics?.trips?.enabled;
@@ -3947,10 +3949,10 @@ class VEBuilderEditor extends HTMLElement {
       this.form(tripsPanel,{enabled:tripsEnabled},[bool('enabled')],updateTrips)
         .computeLabel=field=>this.t(tripLabels[field.name]);
       if(tripsEnabled){
-        const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,...trips},[
+        const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,summary_days:7,...trips},[
           entity('odometer_entity','sensor'),entity('soc_entity','sensor'),
           entity('speed_entity','sensor'),entity('shift_entity',['sensor','select']),
-          numeric('count',1,20),numeric('days',1,30),bool('show_summary'),
+          numeric('count',1,20),numeric('days',1,30),bool('show_summary'),numeric('summary_days',1,30),
           numeric('usable_battery_kwh',0,300,0.1)
         ],updateTrips,{labels:tripLabels});
         tripsForm.computeLabel=field=>this.t(tripLabels[field.name]);
@@ -4583,8 +4585,9 @@ const batteryStyles=`
 // Recent trips ("Viajes recientes") is opt-in per Statistics block:
 // block.statistics.trips = {enabled, odometer_entity, soc_entity,
 // speed_entity, shift_entity, count, days, usable_battery_kwh,
-// show_summary}. The summary (last 7 days, or fewer when `days` is
-// smaller) is shown unless show_summary is false.
+// show_summary, summary_days}. The summary (last `summary_days`,
+// 7 by default, or fewer when `days` is smaller) is shown unless
+// show_summary is false.
 // Integrations rarely expose trip entities, so trips are rebuilt from
 // Recorder history: gear D/R -> P segments when a shift entity is
 // configured, otherwise odometer increments separated by idle gaps.
@@ -4608,7 +4611,10 @@ function tripDays(block){
   return value===null?10:Math.max(1,Math.min(30,Math.round(value)));
 }
 function tripSummaryDays(block){
-  return Math.min(7,tripDays(block));
+  const value=number(tripOptions(block).summary_days);
+  const requested=value===null?7:Math.max(1,Math.min(30,Math.round(value)));
+  // The summary can only cover history that was actually loaded.
+  return Math.min(requested,tripDays(block));
 }
 // Summary over every rebuilt trip in the period, not just the visible
 // `count`: total distance, trip count, distance-weighted mean
@@ -4616,7 +4622,7 @@ function tripSummaryDays(block){
 // consumption figure) and the longest trip. Figures without a source
 // stay undefined instead of becoming fictitious zeros.
 function tripsSummary(trips,days=7,now=Date.now()){
-  const period=Math.max(1,Math.min(7,Math.round(number(days)??7)));
+  const period=Math.max(1,Math.min(30,Math.round(number(days)??7)));
   const cutoff=now-period*86400000;
   const inPeriod=(trips??[]).filter(trip=>trip.start>=cutoff&&trip.start<=now);
   if(!inPeriod.length)return null;
