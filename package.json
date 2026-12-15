@@ -1,8 +1,8 @@
 {
   "name": "ve-builder-card",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "private": true,
-  "description": "Configurable Home Assistant vehicle cards with charging, costs, statistics and parked consumption.",
+  "description": "Configurable Home Assistant vehicle cards with charging, costs, statistics, recent trips and parked consumption.",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

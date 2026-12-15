@@ -15,6 +15,27 @@ Crea tu propio panel del vehículo en Home Assistant. Combina información del c
 
 Para configurar **Estadísticas**, añade el apartado desde el editor visual y selecciona los sensores acumulados que quieras representar. El gráfico usa las estadísticas de Recorder de Home Assistant. Para mostrar **Cargas recientes**, configura el sensor binario del conector y los contadores de energía, coste y ahorro solar disponibles en **Gastos y ahorro**. La lista se basa en el historial que conserva Recorder.
 
+### Viajes recientes
+
+Estadísticas también puede listar los **Viajes recientes**: fecha y hora de inicio, distancia, tiempo en movimiento, velocidad máxima, batería inicial y final y consumo estimado en kWh/100 km. Los viajes se reconstruyen del historial de Home Assistant —tramos de marcha D/R hasta P si configuras el sensor de marcha; si no, incrementos del odómetro separados por huecos sin movimiento— y las paradas breves de hasta 15 minutos se fusionan en un solo viaje, así que tu integración no necesita ofrecer entidades de viaje. Actívalo en el editor visual (Estadísticas → **Viajes recientes**) o en YAML:
+
+```yaml
+statistics:
+  trips:
+    enabled: true
+    odometer_entity: sensor.odometro        # distancia (km o mi)
+    soc_entity: sensor.nivel_bateria        # opcional, batería inicial/final
+    speed_entity: sensor.velocidad          # opcional, tiempo en movimiento y velocidad máxima
+    shift_entity: sensor.marcha             # opcional, segmentación D/R hasta P
+    count: 5                                # viajes a mostrar (1-20)
+    days: 10                                # días hacia atrás (1-30)
+    usable_battery_kwh: 87.5                # opcional, activa la estimación de consumo
+```
+
+Cada dato aparece solo si su fuente está configurada. El consumo es una estimación según la caída de batería y la capacidad útil, así que es grueso en viajes cortos con lecturas de batería en porcentaje entero. La lista depende de cuánto historial conserve Recorder.
+
+**Viajes recientes** y **Cargas recientes** comparten el mismo aspecto y ambos son desplegables como Consumo en estacionamiento: cerrados por defecto mostrando el último viaje o la última carga, y conservan su estado abierto o cerrado ante actualizaciones de sensores.
+
 <img src="assets/screenshots/statistics-111-es.webp" alt="Nueva tarjeta de Estadísticas en Home Assistant" width="420">
 
 <img src="assets/screenshots/recent-charges-111-es.webp" alt="Cargas recientes con coste de red y ahorro solar por sesión" width="360">

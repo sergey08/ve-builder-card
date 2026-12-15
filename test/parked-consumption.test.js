@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
-import {parkedEnabled,parkedConsumption,parkedHistoryDays,parkedDailyAverage,renderBattery,renderParkedConsumption} from '../src/battery.js';
+import {parkedEnabled,parkedConsumption,parkedHistoryDays,parkedDailyAverage,renderBattery,renderParkedConsumption,batteryStyles} from '../src/battery.js';
 import {translate,missingTranslations} from '../src/i18n.js';
 import {exportCard,inspectCardImport} from '../src/transfer.js';
 
@@ -65,6 +65,8 @@ test('closed section shows the estimated loss and opens with every available row
   assert.match(closed,/no toda la pérdida es consumo fantasma/);
   const open=renderBattery(fakeCard(xpengState,{_parkedOpen:new Set(['bat'])}),xpengBlock,{level:'sensor.soc'},()=>'');
   assert.match(open,/data-parked-consumption="bat" open>/);
+  // Boxed like Recent trips / Recent charges, closed and open alike.
+  assert.match(batteryStyles,/\.parked-consumption\{padding:8px;border:1px solid var\(--divider-color\);border-radius:10px\}/);
 });
 
 test('unavailable data is omitted, never shown as a fictitious zero',()=>{

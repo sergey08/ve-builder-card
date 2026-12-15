@@ -15,6 +15,27 @@ Create your own vehicle dashboard in Home Assistant. Combine vehicle information
 
 To configure **Statistics**, select the section in the visual editor and assign the cumulative entities you want to chart. The chart uses Home Assistant Recorder statistics. To show **Recent charges**, configure the connector binary sensor and the available energy, cost, and solar savings counters under **Costs and savings**. The session list depends on the state history retained by Recorder.
 
+### Recent trips
+
+Statistics can also list **Recent trips**: start date and time, distance, moving time, maximum speed, battery at start and end, and estimated consumption in kWh/100 km. Trips are rebuilt from Home Assistant history — gear D/R-to-P segments when a gear sensor is configured, otherwise odometer increments separated by idle gaps — and brief stops of up to 15 minutes are merged into a single journey, so no trip entity is required from your integration. Enable it in the visual editor (Statistics → **Recent trips**) or in YAML:
+
+```yaml
+statistics:
+  trips:
+    enabled: true
+    odometer_entity: sensor.odometer        # distance (km or mi)
+    soc_entity: sensor.battery_level        # optional, start/end battery
+    speed_entity: sensor.speed              # optional, moving time and max speed
+    shift_entity: sensor.gear               # optional, D/R to P segmentation
+    count: 5                                # trips to show (1-20)
+    days: 10                                # days back (1-30)
+    usable_battery_kwh: 87.5                # optional, enables consumption estimate
+```
+
+Each figure appears only when its source is configured. Consumption is an estimate from the battery drop and the usable capacity, so it is coarse on short trips with whole-percent battery readings. The list depends on how much state history Recorder retains.
+
+**Recent trips** and **Recent charges** share the same look and are both collapsible like Parked consumption: closed by default showing the last trip or charge, and they keep their open or closed state across sensor updates.
+
 <img src="assets/screenshots/statistics-111-en.webp" alt="New Statistics card in Home Assistant" width="420">
 
 <img src="assets/screenshots/recent-charges-111-en.webp" alt="Recent charges with grid cost and solar savings by session" width="360">

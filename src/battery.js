@@ -367,7 +367,7 @@ export const batteryStyles=`
 .battery-adjustments .limit-row+.limit-row{border-top:1px solid var(--divider-color);padding-top:3px}
 @container (min-width:440px){.battery-adjustments .charge-limits{grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px}.battery-adjustments .limit-row+.limit-row{border-top:0;padding-top:0}.battery-power{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}}
 @container (min-width:540px){.battery-top:has(.battery-preheat){grid-template-columns:minmax(0,2.6fr) minmax(0,1fr)}}
-.parked-consumption{border-top:1px solid var(--divider-color);padding-top:6px}
+.parked-consumption{padding:8px;border:1px solid var(--divider-color);border-radius:10px}
 .parked-consumption summary{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;cursor:pointer;min-height:32px;padding:4px 2px;font-weight:600}
 .parked-consumption summary:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 .parked-summary{color:var(--secondary-text-color);font-size:12px;font-weight:400}

@@ -509,6 +509,39 @@ export class VEBuilderEditor extends HTMLElement {
         this.emit();
       });
       form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]);
+      const tripsPanel=this.panel(panel,block.id+'-recent-trips','Viajes recientes');
+      const trips=block.statistics?.trips??{};
+      const tripLabels={
+        enabled:'Mostrar viajes recientes',
+        odometer_entity:'Odómetro',
+        soc_entity:'Sensor de batería actual (opcional)',
+        speed_entity:'Sensor de velocidad (opcional)',
+        shift_entity:'Sensor de marcha (opcional)',
+        count:'Viajes a mostrar',
+        days:'Días hacia atrás',
+        usable_battery_kwh:'Capacidad útil de la batería · kWh (opcional)'
+      };
+      const updateTrips=patch=>{
+        const refresh='enabled' in patch&&patch.enabled!==block.statistics?.trips?.enabled;
+        block.statistics={...block.statistics,trips:{...block.statistics?.trips,...patch}};
+        this.emit();
+        if(refresh)this.render();
+      };
+      const tripsEnabled=trips.enabled===true||(trips.enabled===undefined&&!!(trips.odometer_entity||trips.shift_entity));
+      this.form(tripsPanel,{enabled:tripsEnabled},[bool('enabled')],updateTrips)
+        .computeLabel=field=>this.t(tripLabels[field.name]);
+      if(tripsEnabled){
+        const tripsForm=this.form(tripsPanel,{count:5,days:10,...trips},[
+          entity('odometer_entity','sensor'),entity('soc_entity','sensor'),
+          entity('speed_entity','sensor'),entity('shift_entity',['sensor','select']),
+          numeric('count',1,20),numeric('days',1,30),
+          numeric('usable_battery_kwh',0,300,0.1)
+        ],updateTrips);
+        tripsForm.computeLabel=field=>this.t(tripLabels[field.name]);
+        const hint=document.createElement('p');hint.className='muted';
+        hint.textContent=this.t('Los viajes se reconstruyen del historial de Home Assistant: con sensor de marcha se usan los tramos en D/R hasta P; sin él, los incrementos del odómetro. La lista depende de cuánto historial conserve Recorder. El consumo solo se estima si indicas la capacidad útil.');
+        tripsPanel.append(hint);
+      }
     }else if(block.type==='expenses'){
       const charges=this.panel(panel,block.id+'-recent-charges','Cargas recientes');
       const chargeLabels={connector_entity:'Manguera de carga',charged_entity:'Energía cargada',cost_entity:'Coste de carga',solar_savings_entity:'Ahorro solar'};
