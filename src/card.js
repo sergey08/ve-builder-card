@@ -6,6 +6,7 @@ import {language,translate,standardLabel} from './i18n.js';
 import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
 import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles,parkedHistoryDays,parkedEnabled} from './battery.js';
+import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips} from './trips.js';
 import './editor.js';
 
 const defaultVehicleImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 230"><g fill="none" stroke="#82919c" stroke-width="5" stroke-linejoin="round"><path fill="#82919c" fill-opacity=".23" d="M44 148l7-27 48-14 40-34q11-10 29-10h75q20 0 31 12l31 33 37 10q14 4 16 19l2 18H44z"/><path d="m110 110 39-32h58v32zm110-32h22q14 0 23 10l20 22h-65z"/><circle cx="109" cy="154" r="22" fill="#38434b"/><circle cx="300" cy="154" r="22" fill="#38434b"/></g></svg>');
@@ -570,6 +571,45 @@ export class VEBuilderCard extends HTMLElement {
       });
     }
   }
+  syncRecentTrips(){
+    if(typeof this._hass.callWS!=='function')return;
+    const blocks=this.config.blocks.filter(block=>block.type==='statistics');
+    this._recentTrips??=new Map();
+    const timeZone=this._hass.config?.time_zone;
+    const localDay=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+    const today=localDay.format(new Date());
+    for(const block of blocks){
+      const options=tripOptions(block);
+      if(!tripsEnabled(block)){this._recentTrips.delete(block.id);continue;}
+      const ids=[...new Set([options.odometer_entity,options.soc_entity,options.speed_entity,options.shift_entity].filter(Boolean))];
+      const days=tripDays(block);
+      // Keyed by local day and configuration, refreshed at most every
+      // 5 minutes: a moving "now" window would refetch and re-render
+      // on every sensor update.
+      const key=JSON.stringify([ids,days,today,timeZone,options.usable_battery_kwh]);
+      const old=this._recentTrips.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const entry={key,loading:true,trips:old?.trips??[]};
+      this._recentTrips.set(block.id,entry);
+      const units={
+        odometer:this.state[options.odometer_entity]?.attributes?.unit_of_measurement,
+        speed:this.state[options.speed_entity]?.attributes?.unit_of_measurement
+      };
+      this._hass.callWS({
+        type:'history/history_during_period',
+        start_time:new Date(Date.now()-days*86400000).toISOString(),end_time:new Date().toISOString(),
+        entity_ids:ids,minimal_response:true,no_attributes:true,
+        significant_changes_only:false,
+      }).then(history=>{
+        entry.trips=buildTrips(history,options,units);
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._recentTrips.get(block.id)!==entry)return;
+        Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
   recentCharges(block){
     if(!block.recent_charges?.connector_entity)return '';
     const entry=this._recentCharges?.get(block.id);
@@ -594,6 +634,9 @@ export class VEBuilderCard extends HTMLElement {
       return `<li><div><b>${escape(date.format(session.start))}</b><small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
     }).join('');
     const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
+    const last=entry?.sessions?.[0];
+    const lastSummary=last?[this.t('Última carga'),date.format(last.start),
+      Number.isFinite(last.energy)?[format(last.energy,2,this.lang),unit].filter(Boolean).join(' '):''].filter(Boolean).join(' · '):'';
     return `<style>
       .ve-recent-charges{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
       .ve-recent-amount{text-align:end}
@@ -606,10 +649,13 @@ export class VEBuilderCard extends HTMLElement {
       .ve-recent-charges .ve-charge-savings{color:var(--success-color,#43a047)}
       .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
       .ve-recent-charges h3{font-size:1em}
+      .ve-recent-charges>summary{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;cursor:pointer;min-height:32px;padding:4px 2px}
+      .ve-recent-charges>summary:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+      .ve-charge-last{color:var(--secondary-text-color);font-size:12px}
       .ve-recent-charges li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--divider-color)}
       .ve-recent-charges li:last-child{border-bottom:0;padding-bottom:0}
       .ve-recent-charges small{display:block;color:var(--secondary-text-color);margin-top:1px;line-height:1.25}
-    </style><section class="ve-recent-charges"><h3>${escape(this.t('Cargas recientes'))}</h3>
+    </style><details class="ve-recent-charges" data-recent-charges="${id}"${this._recentChargesOpen?.has(block.id)?' open':''}><summary><h3>${escape(this.t('Cargas recientes'))}</h3>${lastSummary?`<span class="ve-charge-last">${escape(lastSummary)}</span>`:''}</summary>
       <details class="ve-charge-options" data-charge-options="${id}" ${this._chargeOptionsOpen?.has(block.id)?'open':''}>
       <summary>${escape(this.t('Periodo de carga'))} · ${limit}</summary>
       <div class="ve-charge-controls">
@@ -622,12 +668,13 @@ export class VEBuilderCard extends HTMLElement {
         <button type="submit">${escape(this.t('Aplicar'))}</button>
       </form>`:''}
       </details>
-      ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(this.t(message))}</small>`}</section>`;
+      ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(this.t(message))}</small>`}</details>`;
   }
   vehicleStatistics(block){
     const settings=block.statistics??{};
     const metrics=Object.entries(VEHICLE_STATISTICS).filter(([key])=>settings[key]);
-    if(!metrics.length)return `<p class="empty">${escape(this.t('Configura los sensores de estadísticas.'))}</p>`;
+    const trips=renderRecentTrips(this,block);
+    if(!metrics.length)return trips||`<p class="empty">${escape(this.t('Configura los sensores de estadísticas.'))}</p>`;
     const entry=this._vehicleStatistics?.get(block.id);
     const {period,from,to,latest,includeToday,partialDay}=this.statisticsRange(block.id);
     const draft=this._statisticsDrafts?.get(block.id)??{from,to};
@@ -637,7 +684,7 @@ export class VEBuilderCard extends HTMLElement {
         <label>${escape(this.t('Desde'))}<input style="display:block" required name="from" type="date" max="${latest}" value="${escape(draft.from)}"></label>
         <label>${escape(this.t('Hasta'))}<input style="display:block" required name="to" type="date" max="${latest}" value="${escape(draft.to)}"></label>
         <button type="submit">${escape(this.t('Aplicar'))}</button></form>`:''}`;
-    if(!entry||entry.loading||entry.error)return control+`<p class="empty" role="status">${escape(this.t(entry?.loading?'Cargando estadísticas…':'Estadísticas no disponibles.'))}</p>`;
+    if(!entry||entry.loading||entry.error)return control+`<p class="empty" role="status">${escape(this.t(entry?.loading?'Cargando estadísticas…':'Estadísticas no disponibles.'))}</p>`+trips;
     const selection=this._statisticsSelection?.get(block.id);
     const selected=metrics.some(([key])=>key===selection?.metric)?selection.metric:metrics[0][0];
     const dateFormat=new Intl.DateTimeFormat(this.lang,{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
@@ -700,7 +747,7 @@ export class VEBuilderCard extends HTMLElement {
       ${item.valid.length?`<div class="ve-stat-chart" role="group" aria-label="${escape(this.t(item.label))}" style="grid-template-columns:repeat(${groups.length},minmax(0,1fr))">${bars}</div>
       <div class="ve-stat-axis ve-stat-range" aria-hidden="true">${axis.map((day,index)=>`<span>${axis.indexOf(day)===index?escape(axisDate.format(new Date(day+'T00:00:00Z'))):''}</span>`).join('')}</div>
       <small class="ve-stat-range" role="status">${groups[selection?.day]?escape(dayText(selection.day)):partialDay?escape(this.t('Hoy (parcial)')):''}</small>`:`<p class="empty">${escape(this.t('Sin datos'))}</p>`}
-    </div>`;
+    </div>`+trips;
   }
   render(){
     if(!this._hass||!this.config)return;
@@ -709,6 +756,7 @@ export class VEBuilderCard extends HTMLElement {
     this.syncVehicleStatistics();
     this.syncRecentCharges();
     this.syncParkedDaily();
+    this.syncRecentTrips();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
     const unchanged=!this._dirty&&this._renderLanguage===this.lang&&this._renderUser===this._hass.user&&this._renderStates?.length===states.length&&states.every((state,i)=>state===this._renderStates[i]);
@@ -768,22 +816,27 @@ export class VEBuilderCard extends HTMLElement {
       if(details.open)this._chargeOptionsOpen.add(details.dataset.chargeOptions);
       else this._chargeOptionsOpen.delete(details.dataset.chargeOptions);
     }));
-    this.shadowRoot.querySelectorAll('[data-parked-consumption]').forEach(details=>{
-      const remember=()=>{
-        this._parkedOpen??=new Set();
-        if(details.open)this._parkedOpen.add(details.dataset.parkedConsumption);
-        else this._parkedOpen.delete(details.dataset.parkedConsumption);
-      };
-      details.addEventListener('toggle',remember);
-      // Record the intent on summary click, before the async toggle event:
-      // a sensor update re-rendering in between must not reopen a section
-      // the user just closed (or close one they just opened).
-      details.querySelector('summary')?.addEventListener('click',()=>{
-        this._parkedOpen??=new Set();
-        if(details.open)this._parkedOpen.delete(details.dataset.parkedConsumption);
-        else this._parkedOpen.add(details.dataset.parkedConsumption);
+    for(const [selector,key,setName] of [
+      ['[data-parked-consumption]','parkedConsumption','_parkedOpen'],
+      ['[data-recent-charges]','recentCharges','_recentChargesOpen'],
+      ['[data-recent-trips]','recentTrips','_recentTripsOpen']]){
+      this.shadowRoot.querySelectorAll(selector).forEach(details=>{
+        const remember=()=>{
+          this[setName]??=new Set();
+          if(details.open)this[setName].add(details.dataset[key]);
+          else this[setName].delete(details.dataset[key]);
+        };
+        details.addEventListener('toggle',remember);
+        // Record the intent on summary click, before the async toggle event:
+        // a sensor update re-rendering in between must not reopen a section
+        // the user just closed (or close one they just opened).
+        details.querySelector('summary')?.addEventListener('click',()=>{
+          this[setName]??=new Set();
+          if(details.open)this[setName].delete(details.dataset[key]);
+          else this[setName].add(details.dataset[key]);
+        });
       });
-    });
+    }
     this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
       this._recentChargeLimits??=new Map();
       this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));

@@ -2646,3 +2646,30 @@ for(const [key,labels] of Object.entries({
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
+
+for(const [key,labels] of Object.entries({
+  'Viajes recientes':['Recent trips','Viagens recentes','Trajets récents','Letzte Fahrten','Viaggi recenti','Recente ritten'],
+  'en movimiento':['moving','em movimento','en mouvement','Fahrzeit','in movimento','rijtijd'],
+  'Cargando viajes…':['Loading trips…','A carregar viagens…','Chargement des trajets…','Fahrten werden geladen…','Caricamento viaggi…','Ritten laden…'],
+  'Viajes no disponibles.':['Trips unavailable.','Viagens indisponíveis.','Trajets indisponibles.','Fahrten nicht verfügbar.','Viaggi non disponibili.','Ritten niet beschikbaar.'],
+  'No hay viajes en este periodo.':['No trips in this period.','Sem viagens neste período.','Aucun trajet sur cette période.','Keine Fahrten in diesem Zeitraum.','Nessun viaggio in questo periodo.','Geen ritten in deze periode.'],
+  'Consumo estimado según la caída de batería.':['Consumption estimated from the battery drop.','Consumo estimado segundo a queda da bateria.','Consommation estimée selon la baisse de batterie.','Verbrauch geschätzt anhand des Akkuabfalls.','Consumo stimato secondo il calo della batteria.','Verbruik geschat op basis van de batterijdaling.'],
+  'Última carga':['Last charge','Último carregamento','Dernière recharge','Letzte Ladung','Ultima ricarica','Laatste lading'],
+  'Mostrar viajes recientes':['Show recent trips','Mostrar viagens recentes','Afficher les trajets récents','Letzte Fahrten anzeigen','Mostra viaggi recenti','Recente ritten tonen'],
+  'Sensor de velocidad (opcional)':['Speed sensor (optional)','Sensor de velocidade (opcional)','Capteur de vitesse (optionnel)','Geschwindigkeitssensor (optional)','Sensore di velocità (opzionale)','Snelheidssensor (optioneel)'],
+  'Sensor de marcha (opcional)':['Gear sensor (optional)','Sensor de marcha (opcional)','Capteur de rapport (optionnel)','Gangsensor (optional)','Sensore di marcia (opzionale)','Versnellingssensor (optioneel)'],
+  'Viajes a mostrar':['Trips to show','Viagens a mostrar','Trajets à afficher','Anzahl der Fahrten','Viaggi da mostrare','Ritten tonen'],
+  'Días hacia atrás':['Days back','Dias para trás','Jours en arrière','Tage zurück','Giorni indietro','Dagen terug'],
+  'Capacidad útil de la batería · kWh (opcional)':['Usable battery capacity · kWh (optional)','Capacidade útil da bateria · kWh (opcional)','Capacité utile de la batterie · kWh (optionnel)','Nutzbare Akkukapazität · kWh (optional)','Capacità utile della batteria · kWh (opzionale)','Bruikbare batterijcapaciteit · kWh (optioneel)'],
+  'Los viajes se reconstruyen del historial de Home Assistant: con sensor de marcha se usan los tramos en D/R hasta P; sin él, los incrementos del odómetro. La lista depende de cuánto historial conserve Recorder. El consumo solo se estima si indicas la capacidad útil.':['Trips are rebuilt from Home Assistant history: with a gear sensor, D/R-to-P segments are used; without one, odometer increments. The list depends on how much history Recorder retains. Consumption is only estimated if you set the usable capacity.','As viagens são reconstruídas do histórico do Home Assistant: com sensor de marcha usam-se os troços em D/R até P; sem ele, os incrementos do odómetro. A lista depende de quanto histórico o Recorder conserva. O consumo só é estimado se indicar a capacidade útil.','Les trajets sont reconstruits depuis l’historique de Home Assistant : avec un capteur de rapport, les segments D/R jusqu’à P sont utilisés ; sans lui, les incréments du compteur kilométrique. La liste dépend de l’historique conservé par Recorder. La consommation n’est estimée que si vous indiquez la capacité utile.','Fahrten werden aus dem Verlauf von Home Assistant rekonstruiert: Mit Gangsensor werden D/R-bis-P-Abschnitte verwendet, ohne ihn Kilometerzähler-Zuwächse. Die Liste hängt davon ab, wie viel Verlauf Recorder aufbewahrt. Der Verbrauch wird nur geschätzt, wenn du die nutzbare Kapazität angibst.','I viaggi sono ricostruiti dalla cronologia di Home Assistant: con il sensore di marcia si usano i tratti in D/R fino a P; senza, gli incrementi del contachilometri. L’elenco dipende da quanta cronologia conserva Recorder. Il consumo è stimato solo se indichi la capacità utile.','Ritten worden gereconstrueerd uit de geschiedenis van Home Assistant: met een versnellingssensor worden D/R-naar-P-segmenten gebruikt, zonder ervan kilometertellerstijgingen. De lijst hangt af van hoeveel geschiedenis Recorder bewaart. Verbruik wordt alleen geschat als je de bruikbare capaciteit opgeeft.']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}
+
+for(const [key,labels] of Object.entries({
+  'Último viaje':['Last trip','Última viagem','Dernier trajet','Letzte Fahrt','Ultimo viaggio','Laatste rit']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}
