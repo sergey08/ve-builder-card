@@ -224,8 +224,7 @@ export function renderParkedConsumption(card,block,sources){
     row('Batería perdida',data.socDrop!==undefined?pct(data.socDrop):undefined),
     row('Consumo fantasma estimado',data.phantomW!==undefined?format(data.phantomW,data.phantomW>=10?0:1,card.lang)+' W':undefined),
     row('Pérdida equivalente en 24 horas',data.per24hKwh!==undefined?kwh(data.per24hKwh):undefined),
-    row('Despertares del vehículo',data.wakeups!==undefined?format(data.wakeups,0,card.lang):undefined),
-    row('Salud de la batería',data.soh!==undefined?pct(data.soh):undefined)
+    row('Despertares del vehículo',data.wakeups!==undefined?format(data.wakeups,0,card.lang):undefined)
   ].join('');
   return `<details class="parked-consumption" data-parked-consumption="${escape(block.id)}"${card._parkedOpen?.has(block.id)?' open':''}>
     <summary><span>${t('Consumo en estacionamiento')}</span><span class="parked-summary">${t('Energía perdida estimada')}: <strong>${escape(summary)}</strong></span></summary>
@@ -262,6 +261,8 @@ export function renderBattery(card,block,sources,renderSection){
   const liveLabel=charging?'Cargando':connected?'Conectado':connector==='off'?'Desconectado':'Sin datos';
   const pct=level===null?'—':format(level,0,card.lang)+' %';
   const heatButton=(op,icon,label)=>`<button type="button" data-battery-heat="${op}" ${batteryPreheatAction(block,card._hass,op)?'':'disabled'}><ha-icon icon="mdi:${icon}"></ha-icon>${t(label)}</button>`;
+  const sohRaw=number(state[options.soh_entity||options.parked?.soh_entity]?.state);
+  const soh=sohRaw!==null&&sohRaw>=0&&sohRaw<=100?sohRaw:undefined;
   const parked=renderParkedConsumption(card,block,sources);
   const parkedPosition=parkedOptions(block).position;
   const parkedAt=slot=>parked&&(parkedPosition===slot||(slot==='bottom'&&!['before_modes','before_limits'].includes(parkedPosition)))?parked:'';
@@ -281,6 +282,7 @@ export function renderBattery(card,block,sources,renderSection){
         <span class="battery-pack"><span class="battery-glow" style="width:${level??0}%"></span>${charging?`<span class="battery-flow" style="animation-delay:-${Date.now()%1800}ms"></span>`:''}</span>
         <strong class="battery-soc" aria-hidden="true">${escape(pct)}</strong>
       </button>
+      ${soh!==undefined?`<div class="battery-soh"><ha-icon icon="mdi:heart-pulse"></ha-icon><span>${t('Salud de la batería')}</span><strong>${escape(format(soh,Number.isInteger(soh)?0:1,card.lang)+' %')}</strong></div>`:''}
       ${options.show_preheating===true?`<div class="battery-preheat ${status==='on'?'battery-heat-active':''}"><div><ha-icon icon="mdi:thermometer"></ha-icon><strong>${t('Precalentamiento')}</strong><span role="status">${t(heatLabel)}</span></div><div class="battery-preheat-buttons">${heatButton('start','heat-wave','Iniciar')}${heatButton('stop','stop-circle-outline','Detener')}</div></div>`:''}
     </div>
     ${summary.target!==undefined||summary.energy!==undefined||wait?`<div class="battery-summary">
@@ -319,6 +321,8 @@ export const batteryStyles=`
 .battery-panel .battery-summary strong{color:var(--primary-text-color);font-size:13px;line-height:1.25;font-weight:700}
 .battery-summary ha-icon{--mdc-icon-size:16px}
 .battery-top{display:grid;align-items:center;gap:8px}
+.battery-soh{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
+.battery-soh strong{color:var(--primary-text-color);font-variant-numeric:tabular-nums}
 .battery-illustration{display:block;width:100%;position:relative;isolation:isolate;overflow:hidden;border-radius:10px;background:transparent}
 .battery-illustration img{display:block;width:100%;height:auto}
 .battery-pack{position:absolute;inset:29.5% 22.5% 21.5% 25.1%;clip-path:polygon(7% 0,93% 0,97% 11%,100% 84%,98% 100%,2% 100%,0% 87%,4% 12%);mix-blend-mode:screen}

@@ -100,7 +100,6 @@ battery:
     parked_since_entity: sensor.estacionado_desde # opcional, fecha y hora
     parked_duration_entity: sensor.tiempo_estacionado # opcional; sin unidad = horas
     wakeups_entity: counter.despertares       # opcional, contador
-    soh_entity: sensor.salud_bateria  # opcional, estado de salud (%)
     history_days: 7   # barras de histórico diario (0 = desactivado, máx. 30)
     position: bottom  # before_modes | before_limits | bottom
 ```

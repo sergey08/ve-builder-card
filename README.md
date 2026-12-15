@@ -90,7 +90,6 @@ battery:
     parked_since_entity: sensor.parked_since  # optional timestamp
     parked_duration_entity: sensor.parked_for # optional duration (unit-less means hours)
     wakeups_entity: counter.vehicle_wakeups   # optional counter
-    soh_entity: sensor.battery_health  # optional state of health (%)
     history_days: 7   # daily history bars (0 = off, max 30)
     position: bottom  # before_modes | before_limits | bottom
 ```

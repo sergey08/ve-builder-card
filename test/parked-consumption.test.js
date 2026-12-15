@@ -256,3 +256,15 @@ test('daily history bars and average exclude the partial today',()=>{
   const off={...xpengBlock,battery:{parked:{...xpengBlock.battery.parked,history_days:0}}};
   assert.doesNotMatch(renderParkedConsumption(card,off,{level:'sensor.soc'}),/Histórico diario/);
 });
+
+test('battery health sits below the battery illustration',()=>{
+  const block={id:'bat',type:'battery',battery:{soh_entity:'sensor.soh'}};
+  const state={'sensor.soc':{state:'71',attributes:{unit_of_measurement:'%'}},
+    'sensor.soh':{state:'98.5',attributes:{unit_of_measurement:'%'}}};
+  const html=renderBattery(fakeCard(state),block,{level:'sensor.soc'},()=>'');
+  assert.ok(html.indexOf('battery-illustration')<html.indexOf('battery-soh'));
+  assert.match(html,/Salud de la batería/);
+  assert.match(html,/98,5 %/);
+  const legacy={id:'bat',type:'battery',battery:{parked:{entity:'sensor.parked',soh_entity:'sensor.soh'}}};
+  assert.match(renderBattery(fakeCard({...state,'sensor.parked':{state:'1'}}),legacy,{level:'sensor.soc'},()=>''),/battery-soh/);
+});

@@ -251,7 +251,7 @@ export class VEBuilderEditor extends HTMLElement {
       ...(block.type==='modes'?[{name:'enabled',selector:{select:{options:[
         {value:'auto',label:'Automático'},{value:'yes',label:'Activado'},{value:'no',label:'Desactivado'}
       ]}}}]:[]),
-      entity('level_entity','sensor'),entity('range_entity','sensor'),
+      entity('level_entity','sensor'),entity('soh_entity','sensor'),entity('range_entity','sensor'),
       entity('connector_entity',['binary_sensor','input_boolean']),entity('charging_entity'),text('charging_value'),
       entity('power_entity','sensor'),entity('intensity_entity',['number','input_number','sensor']),
       entity('wait_reason_entity',['sensor','input_text']),choice('power'),bool('show_preheating'),
@@ -259,7 +259,7 @@ export class VEBuilderEditor extends HTMLElement {
       entity('preheat_target_entity'),text('start_service'),text('stop_service')
     ];
     const labels={
-      enabled:'Mostrar como Batería',level_entity:'Batería del vehículo',range_entity:'Autonomía',
+      enabled:'Mostrar como Batería',level_entity:'Batería del vehículo',soh_entity:'Sensor de salud de la batería (opcional)',range_entity:'Autonomía',
       connector_entity:'Sensor del conector',charging_entity:'Entidad del estado de carga',charging_value:'Estado que significa cargando',
       power_entity:'Potencia de carga',intensity_entity:'Intensidad configurada',vehicle_limit_entity:'Máximo en el coche',limits_block:'Límites de carga',power_block:'Bloque de potencia',
       charger_limit_entity:'Límite del cargador',energy_limit_entity:'Tope de energía',wait_reason_entity:'Entidad con el motivo de espera',
@@ -308,7 +308,6 @@ export class VEBuilderEditor extends HTMLElement {
       parked_since_entity:'Inicio del estacionamiento (opcional)',
       parked_duration_entity:'Tiempo estacionado (opcional)',
       wakeups_entity:'Contador de despertares (opcional)',
-      soh_entity:'Sensor de salud de la batería (opcional)',
       history_days:'Días de histórico diario',
       position:'Posición del apartado'
     };
@@ -327,7 +326,7 @@ export class VEBuilderEditor extends HTMLElement {
       entity('parked_since_entity',['sensor','input_datetime']),
       entity('parked_duration_entity',['sensor','input_number']),
       entity('wakeups_entity',['sensor','counter','input_number']),
-      entity('soh_entity','sensor'),numeric('history_days',0,30),
+      numeric('history_days',0,30),
       select('position',{before_modes:'Antes de los modos de carga',before_limits:'Antes de los límites de carga',bottom:'Al final de Batería'})
     ],update);
     form.computeLabel=field=>this.t(labels[field.name]);

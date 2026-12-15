@@ -2649,7 +2649,7 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.13.0-beta.2';
+const VERSION = '1.13.0-beta.3';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -3384,7 +3384,7 @@ class VEBuilderEditor extends HTMLElement {
       ...(block.type==='modes'?[{name:'enabled',selector:{select:{options:[
         {value:'auto',label:'Automático'},{value:'yes',label:'Activado'},{value:'no',label:'Desactivado'}
       ]}}}]:[]),
-      entity('level_entity','sensor'),entity('range_entity','sensor'),
+      entity('level_entity','sensor'),entity('soh_entity','sensor'),entity('range_entity','sensor'),
       entity('connector_entity',['binary_sensor','input_boolean']),entity('charging_entity'),text('charging_value'),
       entity('power_entity','sensor'),entity('intensity_entity',['number','input_number','sensor']),
       entity('wait_reason_entity',['sensor','input_text']),choice('power'),bool('show_preheating'),
@@ -3392,7 +3392,7 @@ class VEBuilderEditor extends HTMLElement {
       entity('preheat_target_entity'),text('start_service'),text('stop_service')
     ];
     const labels={
-      enabled:'Mostrar como Batería',level_entity:'Batería del vehículo',range_entity:'Autonomía',
+      enabled:'Mostrar como Batería',level_entity:'Batería del vehículo',soh_entity:'Sensor de salud de la batería (opcional)',range_entity:'Autonomía',
       connector_entity:'Sensor del conector',charging_entity:'Entidad del estado de carga',charging_value:'Estado que significa cargando',
       power_entity:'Potencia de carga',intensity_entity:'Intensidad configurada',vehicle_limit_entity:'Máximo en el coche',limits_block:'Límites de carga',power_block:'Bloque de potencia',
       charger_limit_entity:'Límite del cargador',energy_limit_entity:'Tope de energía',wait_reason_entity:'Entidad con el motivo de espera',
@@ -3441,7 +3441,6 @@ class VEBuilderEditor extends HTMLElement {
       parked_since_entity:'Inicio del estacionamiento (opcional)',
       parked_duration_entity:'Tiempo estacionado (opcional)',
       wakeups_entity:'Contador de despertares (opcional)',
-      soh_entity:'Sensor de salud de la batería (opcional)',
       history_days:'Días de histórico diario',
       position:'Posición del apartado'
     };
@@ -3460,7 +3459,7 @@ class VEBuilderEditor extends HTMLElement {
       entity('parked_since_entity',['sensor','input_datetime']),
       entity('parked_duration_entity',['sensor','input_number']),
       entity('wakeups_entity',['sensor','counter','input_number']),
-      entity('soh_entity','sensor'),numeric('history_days',0,30),
+      numeric('history_days',0,30),
       select('position',{before_modes:'Antes de los modos de carga',before_limits:'Antes de los límites de carga',bottom:'Al final de Batería'})
     ],update);
     form.computeLabel=field=>this.t(labels[field.name]);
@@ -3930,8 +3929,7 @@ function renderParkedConsumption(card,block,sources){
     row('Batería perdida',data.socDrop!==undefined?pct(data.socDrop):undefined),
     row('Consumo fantasma estimado',data.phantomW!==undefined?format(data.phantomW,data.phantomW>=10?0:1,card.lang)+' W':undefined),
     row('Pérdida equivalente en 24 horas',data.per24hKwh!==undefined?kwh(data.per24hKwh):undefined),
-    row('Despertares del vehículo',data.wakeups!==undefined?format(data.wakeups,0,card.lang):undefined),
-    row('Salud de la batería',data.soh!==undefined?pct(data.soh):undefined)
+    row('Despertares del vehículo',data.wakeups!==undefined?format(data.wakeups,0,card.lang):undefined)
   ].join('');
   return `<details class="parked-consumption" data-parked-consumption="${escape(block.id)}"${card._parkedOpen?.has(block.id)?' open':''}>
     <summary><span>${t('Consumo en estacionamiento')}</span><span class="parked-summary">${t('Energía perdida estimada')}: <strong>${escape(summary)}</strong></span></summary>
@@ -3968,6 +3966,8 @@ function renderBattery(card,block,sources,renderSection){
   const liveLabel=charging?'Cargando':connected?'Conectado':connector==='off'?'Desconectado':'Sin datos';
   const pct=level===null?'—':format(level,0,card.lang)+' %';
   const heatButton=(op,icon,label)=>`<button type="button" data-battery-heat="${op}" ${batteryPreheatAction(block,card._hass,op)?'':'disabled'}><ha-icon icon="mdi:${icon}"></ha-icon>${t(label)}</button>`;
+  const sohRaw=number(state[options.soh_entity||options.parked?.soh_entity]?.state);
+  const soh=sohRaw!==null&&sohRaw>=0&&sohRaw<=100?sohRaw:undefined;
   const parked=renderParkedConsumption(card,block,sources);
   const parkedPosition=parkedOptions(block).position;
   const parkedAt=slot=>parked&&(parkedPosition===slot||(slot==='bottom'&&!['before_modes','before_limits'].includes(parkedPosition)))?parked:'';
@@ -3987,6 +3987,7 @@ function renderBattery(card,block,sources,renderSection){
         <span class="battery-pack"><span class="battery-glow" style="width:${level??0}%"></span>${charging?`<span class="battery-flow" style="animation-delay:-${Date.now()%1800}ms"></span>`:''}</span>
         <strong class="battery-soc" aria-hidden="true">${escape(pct)}</strong>
       </button>
+      ${soh!==undefined?`<div class="battery-soh"><ha-icon icon="mdi:heart-pulse"></ha-icon><span>${t('Salud de la batería')}</span><strong>${escape(format(soh,Number.isInteger(soh)?0:1,card.lang)+' %')}</strong></div>`:''}
       ${options.show_preheating===true?`<div class="battery-preheat ${status==='on'?'battery-heat-active':''}"><div><ha-icon icon="mdi:thermometer"></ha-icon><strong>${t('Precalentamiento')}</strong><span role="status">${t(heatLabel)}</span></div><div class="battery-preheat-buttons">${heatButton('start','heat-wave','Iniciar')}${heatButton('stop','stop-circle-outline','Detener')}</div></div>`:''}
     </div>
     ${summary.target!==undefined||summary.energy!==undefined||wait?`<div class="battery-summary">
@@ -4025,6 +4026,8 @@ const batteryStyles=`
 .battery-panel .battery-summary strong{color:var(--primary-text-color);font-size:13px;line-height:1.25;font-weight:700}
 .battery-summary ha-icon{--mdc-icon-size:16px}
 .battery-top{display:grid;align-items:center;gap:8px}
+.battery-soh{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
+.battery-soh strong{color:var(--primary-text-color);font-variant-numeric:tabular-nums}
 .battery-illustration{display:block;width:100%;position:relative;isolation:isolate;overflow:hidden;border-radius:10px;background:transparent}
 .battery-illustration img{display:block;width:100%;height:auto}
 .battery-pack{position:absolute;inset:29.5% 22.5% 21.5% 25.1%;clip-path:polygon(7% 0,93% 0,97% 11%,100% 84%,98% 100%,2% 100%,0% 87%,4% 12%);mix-blend-mode:screen}
