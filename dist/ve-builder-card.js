@@ -2699,7 +2699,16 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.16.0-beta.1';
+for(const [key,labels] of Object.entries({
+  'Buscar en el editor':['Search the editor','Pesquisar no editor','Rechercher dans l’éditeur','Im Editor suchen','Cerca nell’editor','Zoeken in de editor'],
+  'Sin resultados para la búsqueda.':['No results for this search.','Sem resultados para a pesquisa.','Aucun résultat pour cette recherche.','Keine Ergebnisse für diese Suche.','Nessun risultato per questa ricerca.','Geen resultaten voor deze zoekopdracht.'],
+  'Detectadas:':['Detected:','Detetadas:','Détectées :','Erkannt:','Rilevate:','Gevonden:']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}
+
+const VERSION = '1.16.0-beta.2';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -3185,6 +3194,201 @@ function inspectCardImport(source,states={}) {
  return {config,blocks:config.blocks.length,fields,entities:[...entities],missing};
 }
 
+// Pure helpers for the visual editor: accent-insensitive search and
+// automatic entity detection from hass.states. Detection only ever
+// *suggests* candidates for empty fields; nothing is filled in until
+// the user taps a suggestion, and the saved configuration schema is
+// unchanged. The wizard in core.js keeps its device-restricted,
+// unambiguous-only behaviour; this module complements it for fields
+// edited one by one, where showing a short ranked list is useful.
+
+function foldText(value){
+  return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim();
+}
+
+// Every whitespace-separated token of the query must appear in the
+// (already folded or raw) text, ignoring case and accents.
+function matchesSearch(query,text){
+  const tokens=foldText(query).split(' ').filter(Boolean);
+  if(!tokens.length)return true;
+  const haystack=foldText(text);
+  return tokens.every(token=>haystack.includes(token));
+}
+
+// Session memory of which editor panels are open, so re-renders do
+// not lose the user's place. Kept outside the saved configuration.
+function rememberPanelState(state,key,open){
+  state.set(key,!!open);
+  return state;
+}
+function panelOpenState(state,key,fallback=false){
+  return state.has(key)?state.get(key):fallback;
+}
+
+const DISTANCE_UNITS=['km','mi'];
+const ENERGY_UNITS=['kwh','wh','mwh'];
+const POWER_UNITS=['w','kw'];
+const SPEED_UNITS=['km/h','mph','m/s'];
+
+// Each role: allowed domains, strong/medium name patterns (matched on
+// the folded "entity_id friendly_name" text), exclusions, and the
+// units that confirm (bonus) or disqualify (reject when present and
+// different) a candidate.
+const SPECS={
+  odometer:{domains:['sensor'],units:DISTANCE_UNITS,
+    strong:/odometer|odometro|mileage|kilometerstand|kilometrestand|compteur kilometrique|contachilometri|kilometerteller/,
+    exclude:/trip|daily|today|range|autonomia|remaining/},
+  distance:{domains:['sensor'],units:DISTANCE_UNITS,
+    strong:/odometer|odometro|mileage|distance travelled|distance traveled|distancia recorrida|total distance|kilometerstand|compteur kilometrique|contachilometri|kilometerteller/,
+    exclude:/trip|daily|today|range|autonomia|remaining/},
+  soc:{domains:['sensor'],units:['%'],
+    strong:/state of charge|\bsoc\b|battery level|nivel de bateria|charge level|battery percent|porcentaje de bateria|niveau de batterie|batteriestand|livello batteria|batterijniveau/,
+    medium:/battery|bateria|batterie|batteria|batterij|accu/,
+    exclude:/health|salud|soh|temperature|temperatura|12 ?v|auxiliary|auxiliar|voltage|voltaje|power|potencia|current|corriente|capacity|capacidad|parked|estacionamiento|limit|limite|charging|charg|carga/},
+  speed:{domains:['sensor'],units:SPEED_UNITS,
+    strong:/vehicle speed|speed|velocidad|geschwindigkeit|vitesse|velocita|snelheid/,
+    exclude:/fan|ventilador|wind|viento|charging|charge rate|network|download|upload|rotation|rpm/},
+  shift:{domains:['sensor','select'],
+    strong:/shift|gear|marcha|rapport|gang|marcia|versnelling/,
+    exclude:/landing|steering|volante/},
+  parked:{domains:['sensor'],units:ENERGY_UNITS,
+    strong:/parked consumption|consumo.*estacionamiento|phantom|vampire|vampiro|standby consumption|parked energy|energia perdida|energy lost.*park|sluipverbruik/,
+    exclude:/yesterday|ayer/},
+  parked_yesterday:{domains:['sensor'],units:ENERGY_UNITS,
+    strong:/(parked|estacionamiento|phantom).*(yesterday|ayer)|(yesterday|ayer).*(parked|estacionamiento|phantom)/},
+  soh:{domains:['sensor'],units:['%'],
+    strong:/state of health|\bsoh\b|battery health|salud de la bateria|sante de la batterie|batteriegesundheit|salute della batteria|batterijconditie|battery condition/},
+  range:{domains:['sensor'],units:DISTANCE_UNITS,
+    strong:/\brange\b|autonomia|remaining distance|reichweite|autonomie|actieradius/,
+    exclude:/added|anadida|fast charge|carga rapida|odometer|odometro|mileage/},
+  charging_power:{domains:['sensor'],units:POWER_UNITS,
+    strong:/charging power|charge power|potencia de carga|puissance de charge|ladeleistung|potenza di ricarica|laadvermogen/,
+    medium:/charg.*power|power.*charg/,
+    exclude:/limit|limite|maximum|maxima|energy|energia|cost|coste/},
+  connector:{domains:['binary_sensor','input_boolean','sensor'],
+    strong:/plug|connector|conector|charge port|charging cable|cable de carga|prise|stecker|spina|stekker/,
+    exclude:/door|puerta|lock|cerradura/},
+  charging_state:{domains:['sensor','binary_sensor','switch','input_boolean'],
+    strong:/charging state|charge state|estado de carga|is charging|charging status|etat de charge|ladestatus|stato di ricarica|laadstatus/,
+    medium:/\bcharging\b|cargando/,
+    exclude:/power|potencia|energy|energia|cost|coste|limit|limite|schedule|programa|mode|modo|current|corriente|voltage|voltaje|added|anadida/},
+  charged_energy:{domains:['sensor'],units:ENERGY_UNITS,
+    strong:/charged energy|energy charged|energia cargada|charge energy|total charged|energie chargee|geladene energie|energia ricaricata|geladen energie/,
+    exclude:/solar|cost|coste|price|precio|savings|ahorro/},
+  solar_energy:{domains:['sensor'],units:ENERGY_UNITS,
+    strong:/solar.*(energy|charged|charge|savings)|carga solar|energia solar|ahorro solar|energie solaire|solarenergie|energia solare|zonne energie/,
+    exclude:/cost|coste|price|precio|power|potencia/},
+  cost:{domains:['sensor'],
+    strong:/charging cost|coste de carga|cost.*charg|cout de recharge|ladekosten|costo di ricarica|laadkosten/,
+    exclude:/solar|savings|ahorro|price|precio/},
+  solar_savings:{domains:['sensor'],
+    strong:/solar savings|ahorro solar|economies solaires|solareinsparung|risparmio solare|zonne.*besparing/,
+    exclude:/energy|energia|charged|cargada/},
+  wakeups:{domains:['sensor','counter','input_number'],
+    strong:/wake.*count|wakeup|wake up|despertares|reveils|aufwach|risvegli|ontwaking/},
+  initial_soc:{domains:['sensor'],units:['%'],
+    strong:/initial.*(soc|battery|charge)|bateria inicial|soc inicial/},
+  parked_since:{domains:['sensor','input_datetime'],
+    strong:/parked since|inicio del estacionamiento|parked start|stationne depuis|geparkt seit|parcheggiata da|geparkeerd sinds/},
+  parked_duration:{domains:['sensor','input_number'],
+    strong:/parked duration|parked time|tiempo estacionado|temps stationne|standzeit|tempo di sosta|parkeertijd/},
+  intensity:{domains:['number','input_number','sensor'],units:['a'],
+    strong:/charge current limit|charging current|intensidad|charge current| courant de charge|ladestrom|corrente di ricarica|laadstroom/,
+    exclude:/voltage|voltaje|power|potencia/},
+  preheat:{domains:['binary_sensor','input_boolean','switch','sensor'],
+    strong:/battery preheat|precalentamiento|precondition|preconditionnement|vorkonditionierung|precondizionamento|voorverwarming/}
+};
+
+// Tyre pressure roles reuse the wizard's side/axle approach.
+for(const pos of ['front_left','front_right','rear_left','rear_right']){
+  const side=pos.endsWith('left')?'left|izquierd|gauche|links|sinistr':'right|derech|droite|rechts|destr';
+  const axle=pos.startsWith('front')?'front|delanter|avant|vorne|anterior|voor':'rear|traser|arriere|hinten|posterior|achter';
+  SPECS['pressure_'+pos]={domains:['sensor'],units:['bar','kpa','psi'],
+    strong:new RegExp(`(pressure|presion|pression|druck|pressione|druk).*(?:${side}).*(?:${axle})|(?:${side}).*(?:${axle}).*(pressure|presion|pression|druck|pressione|druk)|(?:${axle}).*(?:${side}).*(pressure|presion|pression|druck|pressione|druk)`)};
+}
+
+const DETECT_ROLES=Object.keys(SPECS);
+
+// One pass over hass.states: each entity is folded once and tested
+// against every role, so thousands of entities stay cheap. Returns
+// {role: [entity_id, ...]} ranked best first, at most `limit` each.
+// Available entities always rank above unknown/unavailable ones,
+// which are only suggested when nothing better exists.
+function detectEntities(states={},limit=3){
+  const found=new Map();
+  for(const [entityId,state] of Object.entries(states??{})){
+    if(!state||typeof state!=='object')continue;
+    const domain=entityId.split('.')[0];
+    const name=foldText(entityId+' '+(state.attributes?.friendly_name??''));
+    const unit=foldText(state.attributes?.unit_of_measurement??'');
+    const available=!['unknown','unavailable',''].includes(String(state.state??'').toLowerCase());
+    for(const [role,spec] of Object.entries(SPECS)){
+      if(!spec.domains.includes(domain))continue;
+      if(spec.exclude?.test(name))continue;
+      let score=0;
+      if(spec.strong.test(name))score=3;
+      else if(spec.medium?.test(name))score=1;
+      else continue;
+      if(spec.units){
+        if(unit&&spec.units.includes(unit))score+=2;
+        else if(unit)continue; // a known, incompatible unit disqualifies
+      }
+      if(role==='shift'&&['p','r','n','d'].includes(String(state.state).toLowerCase()))score+=2;
+      if(!available)score-=10;
+      if(!found.has(role))found.set(role,[]);
+      found.get(role).push({entityId,score,available});
+    }
+  }
+  const result={};
+  for(const [role,list] of found){
+    list.sort((a,b)=>b.score-a.score||a.entityId.length-b.entityId.length||a.entityId.localeCompare(b.entityId));
+    const available=list.filter(item=>item.available);
+    result[role]=(available.length?available:list).slice(0,limit).map(item=>item.entityId);
+  }
+  return result;
+}
+
+// Editor field name -> detection role. `hint` disambiguates generic
+// names such as the parked section's plain `entity`.
+const FIELD_ROLES={
+  level_entity:'soc',soc_entity:'soc',vehicle_battery_entity:'soc',
+  soh_entity:'soh',range_entity:'range',odometer_entity:'odometer',
+  speed_entity:'speed',shift_entity:'shift',gear_entity:'shift',
+  yesterday_entity:'parked_yesterday',initial_soc_entity:'initial_soc',
+  parked_since_entity:'parked_since',parked_duration_entity:'parked_duration',
+  wakeups_entity:'wakeups',connector_entity:'connector',
+  charging_entity:'charging_state',power_entity:'charging_power',
+  intensity_entity:'intensity',preheat_state_entity:'preheat',
+  distance_entity:'distance',charged_entity:'charged_energy',
+  solar_entity:'solar_energy',cost_entity:'cost',
+  solar_savings_entity:'solar_savings',
+  front_left:'pressure_front_left',front_right:'pressure_front_right',
+  rear_left:'pressure_rear_left',rear_right:'pressure_rear_right'
+};
+function roleForEditorField(name,hint){
+  return FIELD_ROLES[name]??hint??null;
+}
+
+// Generic fields carry a user-visible name instead of a fixed key;
+// map the standard names (any supported language, folded) to roles.
+const LABEL_ROLES=[
+  [/odometro|odometer|mileage|kilometerstand|compteur kilometrique|contachilometri|kilometerteller/,'odometer'],
+  [/autonomia|range|reichweite|autonomie|actieradius/,'range'],
+  [/potencia de carga|charging power|puissance de charge|ladeleistung|potenza di ricarica|laadvermogen/,'charging_power'],
+  [/intensidad|charge current|ladestrom/,'intensity'],
+  [/salud|state of health|battery health|\bsoh\b/,'soh'],
+  [/velocidad|speed|geschwindigkeit|vitesse|snelheid/,'speed'],
+  [/marcha|gear|shift|rapport|gang|marcia|versnelling/,'shift'],
+  [/bateria|battery|batterie|batteria|batterij|accu|\bsoc\b/,'soc']
+];
+function roleForFieldLabel(label){
+  const folded=foldText(label);
+  if(!folded)return null;
+  for(const [pattern,role] of LABEL_ROLES)if(pattern.test(folded))return role;
+  return null;
+}
+
 
 
 const text=name=>({name,selector:{text:{}}});
@@ -3193,7 +3397,7 @@ const numeric=(name,min,max,step=1)=>({name,selector:{number:{min,max,step,mode:
 const entity=(name,domain)=>({name,selector:{entity:domain?{domain}:{}}});
 const bool=name=>({name,selector:{boolean:{}}});
 const LABELS={vehicle_seat_layout:'Distribución de plazas',active_value:'Estado activo (opcional)',translate_standard_labels:'Traducir nombres estándar',max_age_minutes:'Considerar antiguo a partir de · minutos',timestamp_entity:'Sensor con la fecha de lectura (opcional)',recommended_front_bar:'Presión recomendada delante · bar (en frío)',recommended_rear_bar:'Presión recomendada detrás · bar (en frío)',enabled:'Activar colores por valor',direction:'Avisar cuando el valor sea',warning:'Umbral de aviso · ámbar',critical:'Umbral crítico · rojo',kind:'Tipo de vehículo',charging:'Incluir carga',vehicle:'Incluir mapa del vehículo',location:'Incluir ubicación',gear_entity:"Sensor de marcha",gear_name:"Nombre de la marcha",attribute_path:"Ruta del atributo (opcional, separada por puntos)",open_below:"Abierto si el valor es inferior a (opcional)",open_value:"Estado que significa abierto",closed_value:"Estado que significa cerrado",device:"Filtrar entidades por dispositivo (opcional)",language:'Idioma',title:'Título',name:'Nombre visible (opcional)',entity:'Entidad',icon:'Icono',display:'Presentación',size:'Tamaño',style:'Estilo',width:'Anchura',tap:'Al pulsar',confirm:'Pedir confirmación',decimals:'Decimales',unit:'Unidad (opcional; se obtiene del sensor)',format:'Formato del dato',min:'Mínimo',max:'Máximo',image:'Imagen · URL o ruta /local/',image_height:'Altura de la imagen (px)',show_image:'Mostrar imagen',animate:'Animar durante la carga',show_status:'Mostrar estado de carga',show_cable:'Mostrar manguera',ota_version_entity:'Sensor de versión OTA (opcional)',ota_status_entity:'Sensor de actualización disponible (opcional)',connector_entity:'Sensor del conector',charging_entity:'Entidad del estado de carga',charging_value:'Estado que significa cargando',power_entity:'Potencia real · verifica si entra energía',zoom:'Zoom',hours:'Horas de recorrido · 0 para ocultarlo',show_dates:'Mostrar fechas de lectura',note:'Comentario al pie'};
-const CSS=`.section-menu{margin:12px 0;padding:12px;min-width:0;border:1px solid var(--divider-color);border-radius:12px}.section-menu legend{padding:0 4px;font-weight:600}.section-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}.section-option{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;cursor:pointer}.section-option:has(input:checked){border-color:var(--primary-color)}.section-option input{accent-color:var(--primary-color)}.section-option ha-icon{color:var(--primary-color);flex:none}.section-option small{display:block;line-height:1.25}.section-menu button:disabled{opacity:.5;cursor:default}.image-upload{display:block;margin:10px 0}.image-upload input{display:block;margin-top:6px;max-width:100%}summary.reorder-handle{cursor:grab}summary.reorder-handle:before{content:"⠿";display:inline-block;margin-right:9px;color:var(--secondary-text-color);font-size:20px;vertical-align:middle}summary.reorder-handle:active{cursor:grabbing}details.dragging{opacity:.45}details.drop-target{outline:2px solid var(--primary-color);outline-offset:2px}:host{display:block;color:var(--primary-text-color)}details{border:1px solid var(--divider-color);border-radius:12px;margin:12px 0;padding:12px}details details{background:var(--secondary-background-color);margin:8px 0}summary{cursor:pointer;line-height:1.6;font-weight:600;padding:4px}details[open]>summary{color:var(--primary-color);margin-bottom:10px}button,select{font:inherit;border:1px solid var(--divider-color);background:var(--secondary-background-color);color:var(--primary-text-color);border-radius:8px;padding:9px 12px;min-height:44px;margin:6px 6px 0 0;cursor:pointer}button:hover{border-color:var(--primary-color)}button:focus-visible,summary:focus-visible{outline:2px solid var(--primary-color);outline-offset:3px}.danger{color:var(--error-color,#db4437)}ha-form{display:block;margin:10px 0}.muted{font-size:12px;color:var(--secondary-text-color);line-height:1.5}.warnings{margin:12px 0;font-size:12px;color:var(--secondary-text-color);line-height:1.5}.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px}small{font-size:12px;font-weight:400;color:var(--secondary-text-color)}`;
+const CSS=`.section-menu{margin:12px 0;padding:12px;min-width:0;border:1px solid var(--divider-color);border-radius:12px}.section-menu legend{padding:0 4px;font-weight:600}.section-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}.section-option{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;cursor:pointer}.section-option:has(input:checked){border-color:var(--primary-color)}.section-option input{accent-color:var(--primary-color)}.section-option ha-icon{color:var(--primary-color);flex:none}.section-option small{display:block;line-height:1.25}.section-menu button:disabled{opacity:.5;cursor:default}.image-upload{display:block;margin:10px 0}.image-upload input{display:block;margin-top:6px;max-width:100%}summary.reorder-handle{cursor:grab}summary.reorder-handle:before{content:"⠿";display:inline-block;margin-right:9px;color:var(--secondary-text-color);font-size:20px;vertical-align:middle}summary.reorder-handle:active{cursor:grabbing}details.dragging{opacity:.45}details.drop-target{outline:2px solid var(--primary-color);outline-offset:2px}:host{display:block;color:var(--primary-text-color)}details{border:1px solid var(--divider-color);border-radius:12px;margin:12px 0;padding:12px}details details{background:var(--secondary-background-color);margin:8px 0}summary{cursor:pointer;line-height:1.6;font-weight:600;padding:4px}details[open]>summary{color:var(--primary-color);margin-bottom:10px}button,select{font:inherit;border:1px solid var(--divider-color);background:var(--secondary-background-color);color:var(--primary-text-color);border-radius:8px;padding:9px 12px;min-height:44px;margin:6px 6px 0 0;cursor:pointer}button:hover{border-color:var(--primary-color)}button:focus-visible,summary:focus-visible{outline:2px solid var(--primary-color);outline-offset:3px}.danger{color:var(--error-color,#db4437)}ha-form{display:block;margin:10px 0}.muted{font-size:12px;color:var(--secondary-text-color);line-height:1.5}.warnings{margin:12px 0;font-size:12px;color:var(--secondary-text-color);line-height:1.5}.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.editor-search{display:block;width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--divider-color);background:var(--secondary-background-color);color:var(--primary-text-color);border-radius:8px;padding:10px 12px;min-height:44px;margin:12px 0 0}.editor-search:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}.suggestions{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:2px 0 8px}.suggestions span{font-size:12px;color:var(--secondary-text-color)}.suggestions button{min-height:36px;padding:6px 10px;margin:0;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}details[hidden]{display:none}small{font-size:12px;font-weight:400;color:var(--secondary-text-color)}`;
 
 class VEBuilderEditor extends HTMLElement {
   get lang(){return language(this.config,this._hass);}
@@ -3230,7 +3434,7 @@ class VEBuilderEditor extends HTMLElement {
     if(this.config&&JSON.stringify(this.config)===JSON.stringify(normalized))return;
     this._warningConfig=null;this.config=normalized;this.history=[];this.future=[];this.checkpoint=clone(normalized);this.render();
   }
-  set hass(hass){const previous=this.lang;this._hass=hass;if(this.config&&previous!==this.lang)this.render();this.shadowRoot?.querySelectorAll('ha-form').forEach(form=>form.hass=hass);this.updateWarnings();}
+  set hass(hass){const previous=this.lang,first=!this._hass;this._hass=hass;if(this.config&&(first||previous!==this.lang))this.render();this.shadowRoot?.querySelectorAll('ha-form').forEach(form=>form.hass=hass);this.updateWarnings();}
   emit(){
     this._warningConfig=null;
     this.recordHistory();
@@ -3271,10 +3475,34 @@ class VEBuilderEditor extends HTMLElement {
   }
   updateWarnings(){const container=this.shadowRoot?.querySelector('.warnings');if(!container||!this.config)return;if(this._warningConfig!==this.config){this._warningEntities=[...new Set(JSON.stringify(this.config).match(/[a-z_]+\.[a-z0-9_]+/g)??[])];this._warningConfig=this.config;this._warningStates=null;}const states=this._warningEntities.map(id=>this._hass?.states?.[id]);if(this._warningContainer===container&&this._warningLanguage===this.lang&&this._warningStates?.length===states.length&&states.every((v,i)=>v===this._warningStates[i]))return;this._warningStates=states;this._warningContainer=container;this._warningLanguage=this.lang;const issues=validate(this.config,this._hass);container.textContent=this.t(!this.config.blocks.length?'Elige y añade al menos un apartado para crear la tarjeta.':issues.length?`${issues.length} ajuste(s) pendiente(s): ${issues.slice(0,5).join(' ')}${issues.length>5?' …':''}`:'Configuración lista. Pulsa Guardar para conservar los cambios.');}
   button(parent,label,fn,danger=false){const button=document.createElement('button');button.type='button';button.textContent=this.t(label);if(danger)button.className='danger';button.onclick=fn;parent.append(button);return button;}
-  panel(parent,key,title,open=false){const panel=document.createElement('details');panel.dataset.key=key;panel.open=open;const summary=document.createElement('summary');summary.textContent=standardLabel(this.t(title),this.lang,this.config.translate_standard_labels!==false);panel.append(summary);parent.append(panel);return panel;}
-  form(parent,data,schema,change){
+  panel(parent,key,title,open=false){const panel=document.createElement('details');panel.dataset.key=key;this.panelState??=new Map();panel.open=panelOpenState(this.panelState,key,open);panel.addEventListener('toggle',()=>{if(!this.searchQuery)rememberPanelState(this.panelState,key,panel.open);});const summary=document.createElement('summary');summary.textContent=standardLabel(this.t(title),this.lang,this.config.translate_standard_labels!==false);panel.append(summary);parent.append(panel);return panel;}
+  form(parent,data,schema,change,options={}){
     const form=document.createElement('ha-form');form.hass=this._hass;form.data=clone(data);form.schema=translateSchema(schema,this.lang);form.computeLabel=field=>this.t(LABELS[field.name]??POSITIONS[field.name]??field.name);
-    form.addEventListener('value-changed',event=>{event.stopPropagation();const values=event.detail.value??{};const allowed=new Set(schema.map(s=>s.name));const patch=Object.fromEntries(Object.entries(values).filter(([key])=>allowed.has(key)));change(patch);});parent.append(form);return form;
+    form.addEventListener('value-changed',event=>{event.stopPropagation();const values=event.detail.value??{};const allowed=new Set(schema.map(s=>s.name));const patch=Object.fromEntries(Object.entries(values).filter(([key])=>allowed.has(key)));change(patch);});parent.append(form);
+    this.suggestions(parent,data,schema,change,options);
+    return form;
+  }
+  // Short ranked list of detected entities under each empty entity
+  // field. Nothing is filled in until the user taps a suggestion;
+  // the tap goes through the same change callback as the picker, so
+  // the saved configuration is identical either way.
+  suggestions(parent,data,schema,change,options={}){
+    for(const field of schema){
+      if(!field.selector?.entity||data?.[field.name])continue;
+      const role=options.roles?.[field.name]??roleForEditorField(field.name,options.roleHint);
+      const candidates=role?this._detected?.[role]:null;
+      if(!candidates?.length)continue;
+      const row=document.createElement('div');row.className='suggestions';
+      const label=document.createElement('span');const fieldLabel=options.labels?.[field.name]??LABELS[field.name]??POSITIONS[field.name];label.textContent=this.t('Detectadas:')+(fieldLabel?' '+this.t(fieldLabel):'');row.append(label);
+      for(const entityId of candidates){
+        const button=document.createElement('button');button.type='button';
+        button.textContent=this._hass?.states?.[entityId]?.attributes?.friendly_name||entityId;
+        button.title=entityId;
+        button.onclick=()=>{change({[field.name]:entityId});this.render();};
+        row.append(button);
+      }
+      parent.append(row);
+    }
   }
   moveItem(list,id,target){
     const from=list.findIndex(item=>item.id===id);if(from<0||target<0||target>=list.length||from===target)return false;
@@ -3361,7 +3589,7 @@ class VEBuilderEditor extends HTMLElement {
       if(kind==='mode')schema.push(text('active_value'));
       if(['info','expense','price','power'].includes(kind))schema.push(...(['expense','price'].includes(kind)?[numeric('decimals',0,6)]:[]),text('unit'));
       if(kind==='info')schema.push(select('format',{auto:'Automático',connection:'Conectado / desconectado',presence:'Presencia'}));
-      this.form(data,field,schema,patch=>{const domainChanged=patch.entity!==undefined&&patch.entity.split('.')[0]!==field.entity?.split('.')[0];Object.assign(field,patch);if(domainChanged&&kind==='mode')field.tap=chargingModeTap(field.entity);row.querySelector('summary').textContent=standardLabel(field.name,this.lang,this.config.translate_standard_labels!==false)||this._hass?.states[field.entity]?.attributes?.friendly_name||this.t('Nuevo campo');this.emit();if(domainChanged)this.render();});
+      this.form(data,field,schema,patch=>{const domainChanged=patch.entity!==undefined&&patch.entity.split('.')[0]!==field.entity?.split('.')[0];Object.assign(field,patch);if(domainChanged&&kind==='mode')field.tap=chargingModeTap(field.entity);row.querySelector('summary').textContent=standardLabel(field.name,this.lang,this.config.translate_standard_labels!==false)||this._hass?.states[field.entity]?.attributes?.friendly_name||this.t('Nuevo campo');this.emit();if(domainChanged)this.render();},{roles:{entity:roleForFieldLabel(field.name)}});
       if(['info','power','expense','price','limit'].includes(kind))this.colorEditor(row,field,'colors',field.id);
       if(!['limit','expense','price'].includes(kind)){
         if(['info','power'].includes(kind)){const advanced=this.panel(row,field.id+'-advanced','Opciones avanzadas');this.form(advanced,field,[numeric('decimals',0,6)],patch=>{Object.assign(field,patch);this.emit();});}
@@ -3464,14 +3692,14 @@ class VEBuilderEditor extends HTMLElement {
         patch.enabled=patch.enabled==='yes'?true:patch.enabled==='no'?false:undefined;
       }
       update(patch);
-    });
+    },{labels});
     form.computeLabel=field=>this.t(labels[field.name]);
     const modes=this.panel(menu,block.id+'-charging-modes','Modos de carga');
     this.fieldList(modes,block.fields??(block.fields=[]),block.id,'mode');
     const limits=this.panel(menu,block.id+'-charging-limits','Límites de carga');
     this.form(limits,options,[
       entity('vehicle_limit_entity',['number','input_number']),entity('charger_limit_entity'),entity('energy_limit_entity'),choice('limits')
-    ],update).computeLabel=field=>this.t(labels[field.name]);
+    ],update,{labels}).computeLabel=field=>this.t(labels[field.name]);
     const parked=this.parkedEditor(menu,block);
     const position=options.parked?.position;
     if(position==='before_modes')panel.after(parked,modes,limits);
@@ -3515,7 +3743,7 @@ class VEBuilderEditor extends HTMLElement {
       entity('shift_entity',['sensor','select']),
       numeric('history_days',0,30),
       select('position',{before_modes:'Antes de los modos de carga',before_limits:'Antes de los límites de carga',bottom:'Al final de Batería'})
-    ],update);
+    ],update,{roles:{entity:'parked'},labels});
     form.computeLabel=field=>this.t(labels[field.name]);
     const hint=document.createElement('p');hint.className='muted';
     hint.textContent=this.t('Elige un sensor de energía perdida mientras el vehículo está estacionado (kWh). Los demás sensores son opcionales: con odómetro o marcha se avisa si hoy se ha conducido y se estima el tiempo estacionado para el consumo fantasma en W; los despertares solo se muestran si tu integración ofrece un contador. Funciona con cualquier marca.');
@@ -3694,7 +3922,7 @@ class VEBuilderEditor extends HTMLElement {
       const form=this.form(panel,block.statistics??{},Object.keys(VEHICLE_STATISTICS).map(key=>entity(key,'sensor')),patch=>{
         block.statistics={...block.statistics,...patch};
         this.emit();
-      });
+      },{labels:VEHICLE_STATISTICS});
       form.computeLabel=field=>this.t(VEHICLE_STATISTICS[field.name]);
       const tripsPanel=this.panel(panel,block.id+'-recent-trips','Viajes recientes');
       const trips=block.statistics?.trips??{};
@@ -3724,7 +3952,7 @@ class VEBuilderEditor extends HTMLElement {
           entity('speed_entity','sensor'),entity('shift_entity',['sensor','select']),
           numeric('count',1,20),numeric('days',1,30),bool('show_summary'),
           numeric('usable_battery_kwh',0,300,0.1)
-        ],updateTrips);
+        ],updateTrips,{labels:tripLabels});
         tripsForm.computeLabel=field=>this.t(tripLabels[field.name]);
         const hint=document.createElement('p');hint.className='muted';
         hint.textContent=this.t('Los viajes se reconstruyen del historial de Home Assistant: con sensor de marcha se usan los tramos en D/R hasta P; sin él, los incrementos del odómetro. La lista depende de cuánto historial conserve Recorder. El consumo solo se estima si indicas la capacidad útil.');
@@ -3736,14 +3964,14 @@ class VEBuilderEditor extends HTMLElement {
       const chargeForm=this.form(charges,block.recent_charges??{},Object.keys(chargeLabels).map(key=>entity(key,key==='connector_entity'?'binary_sensor':'sensor')),patch=>{
         block.recent_charges={...block.recent_charges,...patch};
         this.emit();
-      });
+      },{labels:chargeLabels});
       chargeForm.computeLabel=field=>this.t(chargeLabels[field.name]);
       const sources=this.panel(panel,block.id+'-charging-sources','Fuentes de carga');
       const sourceLabels={total_entity:'Total (W o kWh)',vehicle_battery_entity:'Batería del vehículo',...Object.fromEntries(Object.entries(CHARGING_SOURCES).map(([key,[label]])=>[key,label]))};
       const sourceForm=this.form(sources,block.charging_sources??{},Object.keys(sourceLabels).map(key=>entity(key)),patch=>{
         block.charging_sources={...block.charging_sources,...patch};
         this.emit();
-      });
+      },{labels:sourceLabels});
       sourceForm.computeLabel=field=>this.t(sourceLabels[field.name]);
       this.form(sources,block.charging_sources??{},[select('mode',{'auto':'Automático según unidad','power':'Potencia instantánea (W)','energy':'Energía diaria (kWh)'})],patch=>{block.charging_sources={...block.charging_sources,...patch};this.emit();});
       this.fieldList(this.panel(panel,block.id+'-prices','Precios de referencia'),block.prices??(block.prices=[]),block.id,'price');
@@ -3753,11 +3981,73 @@ class VEBuilderEditor extends HTMLElement {
     }
     this.form(panel,block,[{name:'note',selector:{text:{multiline:true}}}],patch=>{Object.assign(block,patch);this.emit();});
   }
+  searchBar(root){
+    const input=document.createElement('input');
+    input.type='search';
+    input.className='editor-search';
+    input.placeholder=this.t('Buscar en el editor');
+    input.setAttribute('aria-label',this.t('Buscar en el editor'));
+    input.value=this.searchQuery??'';
+    input.addEventListener('focus',()=>{this.searchFocused=true;});
+    input.addEventListener('blur',()=>{this.searchFocused=false;});
+    // Filter the existing DOM instead of re-rendering, so typing
+    // never loses focus, scroll position or panel state.
+    input.addEventListener('input',()=>{this.searchQuery=input.value;this.applySearch();});
+    root.append(input);
+    const empty=document.createElement('p');
+    empty.className='muted search-empty';
+    empty.textContent=this.t('Sin resultados para la búsqueda.');
+    empty.hidden=true;
+    root.append(empty);
+  }
+  // Searchable text per panel: its own heading plus, for the subtree
+  // match, descendant headings and every ha-form field label in the
+  // active language (computeLabel is final by the end of render).
+  buildSearchIndex(root){
+    root.querySelectorAll('details[data-key]').forEach(panel=>{
+      const own=panel.querySelector(':scope > summary')?.textContent??'';
+      const parts=[own];
+      panel.querySelectorAll('details[data-key] > summary').forEach(el=>parts.push(el.textContent));
+      panel.querySelectorAll('ha-form').forEach(form=>{
+        for(const field of form.schema??[]){
+          parts.push(field.name.replaceAll('_',' '));
+          try{parts.push(form.computeLabel?.(field)??'');}catch{/* label optional */}
+          for(const option of field.selector?.select?.options??[])parts.push(option.label??'');
+        }
+      });
+      panel.dataset.search=foldText(parts.join(' '));
+      panel.dataset.ownSearch=foldText(own);
+    });
+  }
+  applySearch(){
+    const root=this.shadowRoot;if(!root)return;
+    const query=this.searchQuery??'';
+    const panels=[...root.querySelectorAll('details[data-key]')];
+    const empty=root.querySelector('.search-empty');
+    if(!foldText(query)){
+      panels.forEach(panel=>{panel.hidden=false;panel.open=panelOpenState(this.panelState??new Map(),panel.dataset.key,panel.open);});
+      if(empty)empty.hidden=true;
+      return;
+    }
+    let anyVisible=false;
+    for(const panel of panels){
+      const subtreeMatch=matchesSearch(query,panel.dataset.search??'');
+      let ancestorOwnMatch=false;
+      for(let node=panel.parentElement?.closest('details');node;node=node.parentElement?.closest('details')){
+        if(matchesSearch(query,node.dataset.ownSearch??'')){ancestorOwnMatch=true;break;}
+      }
+      panel.hidden=!(subtreeMatch||ancestorOwnMatch);
+      if(!panel.hidden){anyVisible=true;panel.open=true;}
+    }
+    if(empty)empty.hidden=anyVisible;
+  }
   render(){
     if(!this.config)return;if(!this.shadowRoot)this.attachShadow({mode:'open'});const root=this.shadowRoot;
     const state=new Map([...root.querySelectorAll('details[data-key]')].map(el=>[el.dataset.key,el.open]));
     const scroll=[];for(let node=this;node;node=node.parentElement??node.getRootNode()?.host){scroll.push([node,node.scrollTop]);}
     root.innerHTML=`<style>${CSS}</style><div class="warnings" role="status"></div>`;
+    this._detected=detectEntities(this._hass?.states??{});
+    if(this.config.blocks.length)this.searchBar(root);
     this.sectionMenu(root);
     if(this.deviceFilterError){const warning=document.createElement('p');warning.className='muted';warning.textContent=this.t('No se pudo cargar el filtro. Puedes elegir la entidad sin filtrar.');root.append(warning);}
     if(this.config.blocks.length)this.historyToolbar(root);
@@ -3779,7 +4069,12 @@ class VEBuilderEditor extends HTMLElement {
         linkedPanels.add(linked);
       }
     }
-    root.querySelectorAll('details[data-key]').forEach(el=>{if(state.has(el.dataset.key))el.open=state.get(el.dataset.key);if(el.dataset.key===this.openKey){el.open=true;let parent=el.parentElement?.closest('details');while(parent){parent.open=true;parent=parent.parentElement?.closest('details');}}});this.openKey=null;
+    this.panelState??=new Map();
+    for(const [key,open] of state)if(!this.panelState.has(key))rememberPanelState(this.panelState,key,open);
+    root.querySelectorAll('details[data-key]').forEach(el=>{el.open=panelOpenState(this.panelState,el.dataset.key,el.open);if(el.dataset.key===this.openKey){el.open=true;rememberPanelState(this.panelState,el.dataset.key,true);let parent=el.parentElement?.closest('details');while(parent){parent.open=true;if(parent.dataset.key)rememberPanelState(this.panelState,parent.dataset.key,true);parent=parent.parentElement?.closest('details');}}});this.openKey=null;
+    this.buildSearchIndex(root);
+    if(this.searchQuery)this.applySearch();
+    if(this.searchFocused){const input=root.querySelector('.editor-search');if(input){input.focus();input.setSelectionRange?.(input.value.length,input.value.length);}}
     for(const [node,top]of scroll)node.scrollTop=top;
     if(this.revealSection){
       const target=[...root.querySelectorAll('details[data-key]')].find(panel=>panel.dataset.key===this.revealSection);

@@ -1,0 +1,116 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {detectEntities,foldText,matchesSearch,panelOpenState,rememberPanelState,roleForEditorField,roleForFieldLabel} from '../src/editor-tools.js';
+
+test('editor search ignores case and accents and requires every token',()=>{
+  assert.equal(foldText('Odómetro · Batería'),'odometro · bateria');
+  assert.equal(matchesSearch('odometro','Consumo en estacionamiento Odómetro (opcional)'),true);
+  assert.equal(matchesSearch('BATERÍA salud','Sensor de salud de la batería (opcional)'),true);
+  assert.equal(matchesSearch('viajes odometro','Viajes recientes Odómetro'),true);
+  assert.equal(matchesSearch('viajes bateria','Viajes recientes Odómetro'),false);
+  assert.equal(matchesSearch('','anything'),true);
+  assert.equal(matchesSearch('  ','anything'),true);
+});
+
+test('panel open state is remembered for the editing session',()=>{
+  const state=new Map();
+  assert.equal(panelOpenState(state,'battery',false),false);
+  rememberPanelState(state,'battery',true);
+  assert.equal(panelOpenState(state,'battery',false),true);
+  rememberPanelState(state,'battery',false);
+  assert.equal(panelOpenState(state,'battery',true),false);
+  assert.equal(panelOpenState(state,'other',true),true);
+});
+
+const state=(value,unit,friendly)=>({state:value,attributes:{unit_of_measurement:unit,friendly_name:friendly}});
+const xpengStates={
+  'sensor.odometer_xpeng_135818':state('22079','km','Odometro'),
+  'sensor.shift_state_xpeng_135818':state('P',undefined,'Shift state'),
+  'sensor.parked_consumption_xpeng_135818':state('2.625','kWh','XPENG Parked consumption'),
+  'sensor.xpeng_g6_long_range_state_of_health':state('100','%','Estado bateria'),
+  'sensor.nivel_bateria_xpeng':state('28','%','Bateria Xpeng'),
+  'sensor.speed_xpeng_135818':state('0','km/h','Speed'),
+  'sensor.range_xpeng_135818':state('148','km','Range'),
+  'sensor.charge_power_xpeng_135818':state('0','kW','Charge power'),
+  'binary_sensor.plugged_in_xpeng_135818':state('on',undefined,'Plugged in'),
+  'sensor.charging_state_xpeng_135818':state('Connected',undefined,'Charging state'),
+  'sensor.battery_temperature_xpeng':state('21','°C','Battery temperature'),
+  'sensor.auxiliary_battery_voltage':state('12.4','V','Auxiliary battery voltage'),
+  'sensor.fan_speed':state('3',undefined,'Fan speed'),
+  'sensor.tyre_pressure_front_left_xpeng':state('2.4','bar','Tyre pressure front left'),
+  'sensor.tyre_pressure_rear_right_xpeng':state('2.6','bar','Tyre pressure rear right'),
+  'sensor.unavailable_odometer':state('unavailable','km','Unavailable odometer'),
+  'sensor.kitchen_temperature':state('22','°C','Kitchen temperature')
+};
+
+test('detection finds XPengTK-style entities by role in one pass',()=>{
+  const found=detectEntities(xpengStates);
+  assert.equal(found.odometer[0],'sensor.odometer_xpeng_135818');
+  assert.equal(found.shift[0],'sensor.shift_state_xpeng_135818');
+  assert.equal(found.parked[0],'sensor.parked_consumption_xpeng_135818');
+  assert.equal(found.soh[0],'sensor.xpeng_g6_long_range_state_of_health');
+  assert.equal(found.soc[0],'sensor.nivel_bateria_xpeng');
+  assert.equal(found.speed[0],'sensor.speed_xpeng_135818');
+  assert.equal(found.range[0],'sensor.range_xpeng_135818');
+  assert.equal(found.charging_power[0],'sensor.charge_power_xpeng_135818');
+  assert.equal(found.connector[0],'binary_sensor.plugged_in_xpeng_135818');
+  assert.equal(found.charging_state[0],'sensor.charging_state_xpeng_135818');
+  assert.equal(found.pressure_front_left[0],'sensor.tyre_pressure_front_left_xpeng');
+  assert.equal(found.pressure_rear_right[0],'sensor.tyre_pressure_rear_right_xpeng');
+  // Exclusions and incompatible units never leak into suggestions.
+  assert.ok(!found.soc.includes('sensor.battery_temperature_xpeng'));
+  assert.ok(!found.soc.includes('sensor.auxiliary_battery_voltage'));
+  assert.ok(!found.soc.includes('sensor.xpeng_g6_long_range_state_of_health'));
+  assert.ok(!found.speed.includes('sensor.fan_speed'));
+  // Available candidates hide unavailable ones entirely.
+  assert.ok(!found.odometer.includes('sensor.unavailable_odometer'));
+  assert.deepEqual(detectEntities({}),{});
+  assert.deepEqual(detectEntities(null),{});
+});
+
+test('unavailable entities are only suggested when nothing else exists',()=>{
+  const found=detectEntities({'sensor.odometer_old':state('unavailable','km','Odometer')});
+  assert.deepEqual(found.odometer,['sensor.odometer_old']);
+});
+
+test('editor field names and standard labels map to detection roles',()=>{
+  assert.equal(roleForEditorField('odometer_entity'),'odometer');
+  assert.equal(roleForEditorField('level_entity'),'soc');
+  assert.equal(roleForEditorField('soh_entity'),'soh');
+  assert.equal(roleForEditorField('entity','parked'),'parked');
+  assert.equal(roleForEditorField('entity'),null);
+  assert.equal(roleForEditorField('title'),null);
+  assert.equal(roleForFieldLabel('Odómetro'),'odometer');
+  assert.equal(roleForFieldLabel('Batería'),'soc');
+  assert.equal(roleForFieldLabel('Potencia de carga'),'charging_power');
+  assert.equal(roleForFieldLabel('Mi campo personalizado'),null);
+});
+
+test('suggestions only appear for empty fields and fill through the change callback',async()=>{
+  globalThis.HTMLElement=class {};
+  globalThis.customElements={get:()=>true,define:()=>{}};
+  const {VEBuilderEditor}=await import('../src/editor.js');
+  const editor=new VEBuilderEditor();
+  editor._hass={states:xpengStates};
+  editor._detected=detectEntities(xpengStates);
+  const makeParent=()=>({children:[],append(...nodes){this.children.push(...nodes);}});
+  const realDocument=globalThis.document;
+  globalThis.document={createElement:()=>({children:[],append(...nodes){this.children.push(...nodes);},set textContent(v){this._text=v;},get textContent(){return this._text;}})};
+  try{
+    const parent=makeParent();
+    let patch=null;
+    editor.suggestions(parent,{odometer_entity:''},[{name:'odometer_entity',selector:{entity:{}}}],p=>{patch=p;});
+    assert.equal(parent.children.length,1);
+    const buttons=parent.children[0].children.filter(node=>node.onclick);
+    assert.ok(buttons.length>=1);
+    editor.render=()=>{};
+    buttons[0].onclick();
+    assert.deepEqual(patch,{odometer_entity:'sensor.odometer_xpeng_135818'});
+    // A filled field gets no suggestions, and config is untouched.
+    const filled=makeParent();
+    editor.suggestions(filled,{odometer_entity:'sensor.already_set'},[{name:'odometer_entity',selector:{entity:{}}}],()=>{throw new Error('must not change');});
+    assert.equal(filled.children.length,0);
+  }finally{
+    globalThis.document=realDocument;
+  }
+});

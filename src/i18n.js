@@ -2696,3 +2696,12 @@ for(const [key,labels] of Object.entries({
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
+
+for(const [key,labels] of Object.entries({
+  'Buscar en el editor':['Search the editor','Pesquisar no editor','Rechercher dans l’éditeur','Im Editor suchen','Cerca nell’editor','Zoeken in de editor'],
+  'Sin resultados para la búsqueda.':['No results for this search.','Sem resultados para a pesquisa.','Aucun résultat pour cette recherche.','Keine Ergebnisse für diese Suche.','Nessun risultato per questa ricerca.','Geen resultaten voor deze zoekopdracht.'],
+  'Detectadas:':['Detected:','Detetadas:','Détectées :','Erkannt:','Rilevate:','Gevonden:']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}

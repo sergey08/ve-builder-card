@@ -197,6 +197,8 @@ Abre el selector de un campo para elegir una entidad compatible. Inicio con imag
 
 Pon un título, añade apartados y elige las entidades. Cambia los nombres de apartados y campos, añade o elimina elementos y arrastra campos o apartados para ordenarlos. El editor permite elegir tamaño, anchura, iconos, unidades, decimales y presentación como información, botones o barras. Puedes deshacer y rehacer durante la sesión de edición.
 
+El editor tiene un buscador arriba que filtra apartados y campos por su etiqueta, sin distinguir mayúsculas ni acentos, y cada apartado se puede plegar y recuerda si lo dejaste abierto o cerrado mientras editas, muy útil en el móvil. Los campos de entidad vacíos muestran además sugerencias cortas **Detectadas:** buscadas entre tus entidades de Home Assistant (odómetro, nivel y salud de batería, velocidad, marcha, consumo en estacionamiento y más); nada se rellena hasta que pulsas una, y la configuración guardada es la misma que eligiéndola a mano.
+
 Empieza con una plantilla de vehículo eléctrico, vehículo de combustión, gastos o mapa del vehículo. Las plantillas no traen sensores preasignados. Cada tarjeta tiene su propia configuración. El filtro opcional por dispositivo facilita encontrar entidades sin cambiar su dispositivo asignado.
 
 | Apartado | Qué puedes configurar |
