@@ -51,6 +51,38 @@ test('gear D to P segments rebuild trips with distance, speed and SOC',()=>{
   assert.equal(short.socEnd,36);
 });
 
+test('brief stops merge into one trip and empty fragments are dropped',()=>{
+  // Real-world shape: one journey split by two short stops in P, the
+  // middle leg with no odometer delta, plus an isolated D->P fragment
+  // with neither distance nor movement that must not be listed.
+  const fragmented={
+    'sensor.shift':rows([0,'P'],[1,'D'],[21,'P'],[26,'D'],[31,'P'],[36,'D'],[56,'P'],
+      [200,'D'],[202,'P'],[400,'D'],[430,'P']),
+    'sensor.odometer':rows([0,100],[21,110],[31,110],[56,125],[200,125],[202,125],[400,125],[430,145]),
+    'sensor.soc':rows([0,56],[21,52],[31,52],[56,49],[200,49],[202,49],[400,49],[430,44]),
+    'sensor.speed':rows([2,60],[10,108],[20,0],[27,30],[30,0],[37,80],[50,90],[55,0],
+      [200,0],[202,0],[401,70],[420,100],[429,0])
+  };
+  const trips=buildTrips(fragmented,options,{odometer:'km',speed:'km/h'});
+  assert.equal(trips.length,2);
+  const [later,merged]=trips;
+  assert.equal(merged.start,T+1*min);
+  assert.equal(merged.end,T+56*min);
+  assert.equal(merged.distance,25);
+  assert.equal(merged.maxSpeed,108);
+  assert.ok(merged.movingMinutes>30,merged.movingMinutes);
+  assert.equal(merged.socStart,56);
+  assert.equal(merged.socEnd,49);
+  assert.ok(Math.abs(merged.consumption-7/100*87.5/25*100)<1e-9);
+  assert.equal(later.distance,20);
+  // The main figure must not wrap ("19,8 kWh/100" / "km" on two lines).
+  const card={lang:'es',_hass:{config:{time_zone:'UTC'}},
+    t:value=>translate(value,'es'),
+    _recentTrips:new Map([['stats',{trips}]])};
+  const html=renderRecentTrips(card,{id:'stats',type:'statistics',statistics:{trips:options}});
+  assert.match(html,/\.ve-recent-trips \.ve-recent-amount\{[^}]*white-space:nowrap/);
+});
+
 test('odometer increments segment trips when there is no gear sensor',()=>{
   const {shift_entity,...noShift}=options;
   const trips=buildTrips(history,noShift,{odometer:'km',speed:'km/h'});

@@ -639,7 +639,7 @@ export class VEBuilderCard extends HTMLElement {
       Number.isFinite(last.energy)?[format(last.energy,2,this.lang),unit].filter(Boolean).join(' '):''].filter(Boolean).join(' · '):'';
     return `<style>
       .ve-recent-charges{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
-      .ve-recent-amount{text-align:end}
+      .ve-recent-charges .ve-recent-amount{text-align:end;white-space:nowrap;flex-shrink:0}
       .ve-charge-options{margin:2px 0}
       .ve-charge-options summary{min-height:28px;line-height:28px;cursor:pointer;font-size:.85em;color:var(--secondary-text-color)}
       .ve-charge-controls{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:end;margin:4px 0}

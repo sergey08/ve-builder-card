@@ -17,7 +17,7 @@ To configure **Statistics**, select the section in the visual editor and assign 
 
 ### Recent trips
 
-Statistics can also list **Recent trips**: start date and time, distance, moving time, maximum speed, battery at start and end, and estimated consumption in kWh/100 km. Trips are rebuilt from Home Assistant history — gear D/R-to-P segments when a gear sensor is configured, otherwise odometer increments separated by idle gaps — so no trip entity is required from your integration. Enable it in the visual editor (Statistics → **Recent trips**) or in YAML:
+Statistics can also list **Recent trips**: start date and time, distance, moving time, maximum speed, battery at start and end, and estimated consumption in kWh/100 km. Trips are rebuilt from Home Assistant history — gear D/R-to-P segments when a gear sensor is configured, otherwise odometer increments separated by idle gaps — and brief stops of up to 15 minutes are merged into a single journey, so no trip entity is required from your integration. Enable it in the visual editor (Statistics → **Recent trips**) or in YAML:
 
 ```yaml
 statistics:

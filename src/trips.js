@@ -80,14 +80,32 @@ function tripSegmentsByOdometer(rows){
   if(current)segments.push(current);
   return segments;
 }
+// Brief stops in P (fuel, a gate, dropping someone off) must not split
+// one journey into fragments: merge segments separated by up to
+// 15 minutes into a single trip spanning the first start to the last end.
+function tripMergeSegments(segments){
+  const merged=[];
+  for(const segment of segments){
+    const previous=merged.at(-1);
+    if(previous&&previous.end!==null&&previous.end!==undefined
+      &&segment.start-previous.end<=15*60000){
+      previous.end=segment.end;
+      previous.ongoing=!!segment.ongoing;
+      if(segment.endValue!==undefined)previous.endValue=segment.endValue;
+    }else merged.push({...segment});
+  }
+  return merged;
+}
 export function buildTrips(history,options={},units={}){
   const odometer=tripNumbers(history?.[options.odometer_entity]);
   const soc=tripNumbers(history?.[options.soc_entity])
     .filter(row=>row.value>=0&&row.value<=100);
   const speed=tripNumbers(history?.[options.speed_entity])
     .filter(row=>row.value>=0);
+  // Odometer segmentation already merges increments up to 30 minutes
+  // apart; the 15-minute merge is for gear segments split by brief stops.
   const segments=options.shift_entity
-    ?tripSegmentsByShift(history?.[options.shift_entity])
+    ?tripMergeSegments(tripSegmentsByShift(history?.[options.shift_entity]))
     :tripSegmentsByOdometer(history?.[options.odometer_entity]);
   const usable=number(options.usable_battery_kwh);
   const trips=segments.map(segment=>{
@@ -120,7 +138,13 @@ export function buildTrips(history,options={},units={}){
       speedUnit:units.speed||'km/h',
       socStart,socEnd,consumption
     };
-  }).filter(trip=>trip.distance===undefined||trip.distance>0);
+  }).filter(trip=>{
+    // Drop fragments with neither distance nor movement (e.g. a brief
+    // D->P with no odometer delta). Without odometer or speed sources
+    // there is no evidence either way, so gear-only trips are kept.
+    if(trip.distance>0||trip.movingMinutes>0||trip.maxSpeed>0)return true;
+    return !options.odometer_entity&&!options.speed_entity;
+  });
   return trips.reverse();
 }
 function tripDurationText(minutes,lang){
@@ -157,7 +181,7 @@ export function renderRecentTrips(card,block){
     last.distance!==undefined?format(last.distance,1,card.lang)+' '+last.distanceUnit:''].filter(Boolean).join(' · '):'';
   return `<style>
     .ve-recent-trips{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
-    .ve-recent-amount{text-align:end}
+    .ve-recent-trips .ve-recent-amount{text-align:end;white-space:nowrap;flex-shrink:0}
     .ve-recent-trips>summary{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;cursor:pointer;min-height:32px;padding:4px 2px}
     .ve-recent-trips>summary:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
     .ve-trip-last{color:var(--secondary-text-color);font-size:12px}

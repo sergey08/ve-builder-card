@@ -17,7 +17,7 @@ Para configurar **Estadísticas**, añade el apartado desde el editor visual y s
 
 ### Viajes recientes
 
-Estadísticas también puede listar los **Viajes recientes**: fecha y hora de inicio, distancia, tiempo en movimiento, velocidad máxima, batería inicial y final y consumo estimado en kWh/100 km. Los viajes se reconstruyen del historial de Home Assistant —tramos de marcha D/R hasta P si configuras el sensor de marcha; si no, incrementos del odómetro separados por huecos sin movimiento—, así que tu integración no necesita ofrecer entidades de viaje. Actívalo en el editor visual (Estadísticas → **Viajes recientes**) o en YAML:
+Estadísticas también puede listar los **Viajes recientes**: fecha y hora de inicio, distancia, tiempo en movimiento, velocidad máxima, batería inicial y final y consumo estimado en kWh/100 km. Los viajes se reconstruyen del historial de Home Assistant —tramos de marcha D/R hasta P si configuras el sensor de marcha; si no, incrementos del odómetro separados por huecos sin movimiento— y las paradas breves de hasta 15 minutos se fusionan en un solo viaje, así que tu integración no necesita ofrecer entidades de viaje. Actívalo en el editor visual (Estadísticas → **Viajes recientes**) o en YAML:
 
 ```yaml
 statistics:

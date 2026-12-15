@@ -2676,7 +2676,7 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.14.0-beta.1';
+const VERSION = '1.14.0-beta.2';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -4132,7 +4132,7 @@ const batteryStyles=`
 .battery-adjustments .limit-row+.limit-row{border-top:1px solid var(--divider-color);padding-top:3px}
 @container (min-width:440px){.battery-adjustments .charge-limits{grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px}.battery-adjustments .limit-row+.limit-row{border-top:0;padding-top:0}.battery-power{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}}
 @container (min-width:540px){.battery-top:has(.battery-preheat){grid-template-columns:minmax(0,2.6fr) minmax(0,1fr)}}
-.parked-consumption{border-top:1px solid var(--divider-color);padding-top:6px}
+.parked-consumption{padding:8px;border:1px solid var(--divider-color);border-radius:10px}
 .parked-consumption summary{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;cursor:pointer;min-height:32px;padding:4px 2px;font-weight:600}
 .parked-consumption summary:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 .parked-summary{color:var(--secondary-text-color);font-size:12px;font-weight:400}
@@ -4232,14 +4232,32 @@ function tripSegmentsByOdometer(rows){
   if(current)segments.push(current);
   return segments;
 }
+// Brief stops in P (fuel, a gate, dropping someone off) must not split
+// one journey into fragments: merge segments separated by up to
+// 15 minutes into a single trip spanning the first start to the last end.
+function tripMergeSegments(segments){
+  const merged=[];
+  for(const segment of segments){
+    const previous=merged.at(-1);
+    if(previous&&previous.end!==null&&previous.end!==undefined
+      &&segment.start-previous.end<=15*60000){
+      previous.end=segment.end;
+      previous.ongoing=!!segment.ongoing;
+      if(segment.endValue!==undefined)previous.endValue=segment.endValue;
+    }else merged.push({...segment});
+  }
+  return merged;
+}
 function buildTrips(history,options={},units={}){
   const odometer=tripNumbers(history?.[options.odometer_entity]);
   const soc=tripNumbers(history?.[options.soc_entity])
     .filter(row=>row.value>=0&&row.value<=100);
   const speed=tripNumbers(history?.[options.speed_entity])
     .filter(row=>row.value>=0);
+  // Odometer segmentation already merges increments up to 30 minutes
+  // apart; the 15-minute merge is for gear segments split by brief stops.
   const segments=options.shift_entity
-    ?tripSegmentsByShift(history?.[options.shift_entity])
+    ?tripMergeSegments(tripSegmentsByShift(history?.[options.shift_entity]))
     :tripSegmentsByOdometer(history?.[options.odometer_entity]);
   const usable=number(options.usable_battery_kwh);
   const trips=segments.map(segment=>{
@@ -4272,7 +4290,13 @@ function buildTrips(history,options={},units={}){
       speedUnit:units.speed||'km/h',
       socStart,socEnd,consumption
     };
-  }).filter(trip=>trip.distance===undefined||trip.distance>0);
+  }).filter(trip=>{
+    // Drop fragments with neither distance nor movement (e.g. a brief
+    // D->P with no odometer delta). Without odometer or speed sources
+    // there is no evidence either way, so gear-only trips are kept.
+    if(trip.distance>0||trip.movingMinutes>0||trip.maxSpeed>0)return true;
+    return !options.odometer_entity&&!options.speed_entity;
+  });
   return trips.reverse();
 }
 function tripDurationText(minutes,lang){
@@ -4309,7 +4333,7 @@ function renderRecentTrips(card,block){
     last.distance!==undefined?format(last.distance,1,card.lang)+' '+last.distanceUnit:''].filter(Boolean).join(' · '):'';
   return `<style>
     .ve-recent-trips{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
-    .ve-recent-amount{text-align:end}
+    .ve-recent-trips .ve-recent-amount{text-align:end;white-space:nowrap;flex-shrink:0}
     .ve-recent-trips>summary{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;cursor:pointer;min-height:32px;padding:4px 2px}
     .ve-recent-trips>summary:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
     .ve-trip-last{color:var(--secondary-text-color);font-size:12px}
@@ -4996,7 +5020,7 @@ class VEBuilderCard extends HTMLElement {
       Number.isFinite(last.energy)?[format(last.energy,2,this.lang),unit].filter(Boolean).join(' '):''].filter(Boolean).join(' · '):'';
     return `<style>
       .ve-recent-charges{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
-      .ve-recent-amount{text-align:end}
+      .ve-recent-charges .ve-recent-amount{text-align:end;white-space:nowrap;flex-shrink:0}
       .ve-charge-options{margin:2px 0}
       .ve-charge-options summary{min-height:28px;line-height:28px;cursor:pointer;font-size:.85em;color:var(--secondary-text-color)}
       .ve-charge-controls{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:end;margin:4px 0}
