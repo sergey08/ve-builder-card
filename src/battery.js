@@ -85,6 +85,16 @@ export function parkedOptions(block){
   const options=block?.battery?.parked;
   return options&&typeof options==='object'&&!Array.isArray(options)?options:{};
 }
+export function parkedHistoryDays(block){
+  const value=number(parkedOptions(block).history_days);
+  if(value===null)return 7;
+  return Math.max(0,Math.min(30,Math.round(value)));
+}
+// Mean of complete days only: today is partial and would drag the average.
+export function parkedDailyAverage(days){
+  const complete=(days??[]).filter(day=>!day.today&&Number.isFinite(day.kwh));
+  return complete.length?complete.reduce((sum,day)=>sum+day.kwh,0)/complete.length:undefined;
+}
 export function parkedEnabled(block){
   const options=parkedOptions(block);
   return options.enabled!==false&&typeof options.entity==='string'&&options.entity.trim()!=='';
@@ -167,7 +177,7 @@ export function parkedConsumption(block,sources,states,now=Date.now()){
     entity,todayKwh,yesterdayKwh,parkedHours:hours,initialSoc,currentSoc,socDrop,
     phantomW,per24hKwh:phantomW!==undefined?phantomW*24/1000:undefined,
     wakeups:wakeups!==null&&wakeups>=0?Math.round(wakeups):undefined,
-    showChart:options.show_chart!==false,
+    showChart:options.show_chart!==false,historyDays:parkedHistoryDays(block),
     position:['before_modes','before_limits'].includes(options.position)?options.position:'bottom'
   };
 }
@@ -216,6 +226,25 @@ function parkedChart(card,block,data){
     <polyline points="${coords}" fill="none" stroke="var(--primary-color)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
     <div class="parked-chart-axis"><span>${escape(format(max,Number.isInteger(max)?0:1,card.lang))} ${escape(unit)}</span><span>${escape(format(min,Number.isInteger(min)?0:1,card.lang))} ${escape(unit)}</span></div></figure>`;
 }
+function parkedDaily(card,block,data){
+  if(!data.historyDays)return '';
+  const entry=card._parkedDaily?.get(block.id);
+  const days=(entry?.days??[]).filter(day=>Number.isFinite(day.kwh));
+  if(days.length<2)return '';
+  const max=Math.max(...days.map(day=>day.kwh),0.001);
+  const weekday=new Intl.DateTimeFormat(card.lang,{weekday:'narrow',timeZone:'UTC'});
+  const full=new Intl.DateTimeFormat(card.lang,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+  const bars=days.map(day=>{
+    const date=new Date(day.date+'T00:00:00Z');
+    const label=`${full.format(date)}: ${format(day.kwh,2,card.lang)} kWh`;
+    return `<div class="parked-day${day.today?' parked-today':''}" title="${escape(label)}"><span class="parked-bar" style="height:${Math.max(3,day.kwh/max*100).toFixed(1)}%"></span><small>${escape(weekday.format(date))}</small></div>`;
+  }).join('');
+  const average=parkedDailyAverage(days);
+  const averageRow=average!==undefined
+    ?`<div class="parked-row"><span>${escape(card.t('Media diaria'))}</span><strong>${escape(format(average,2,card.lang)+' kWh')}</strong></div>`:'';
+  return `<figure class="parked-daily"><figcaption>${escape(card.t('Histórico diario'))}</figcaption>
+    <div class="parked-days" role="img" aria-label="${escape(card.t('Histórico diario'))}">${bars}</div>${averageRow}</figure>`;
+}
 export function renderParkedConsumption(card,block,sources){
   const data=parkedConsumption(block,sources,card.state);
   if(!data)return '';
@@ -237,7 +266,7 @@ export function renderParkedConsumption(card,block,sources){
   ].join('');
   return `<details class="parked-consumption" data-parked-consumption="${escape(block.id)}"${card._parkedOpen?.has(block.id)?' open':''}>
     <summary><span>${t('Consumo en estacionamiento')}</span><span class="parked-summary">${t('Energía perdida estimada')}: <strong>${escape(summary)}</strong></span></summary>
-    <div class="parked-body">${rows}${data.showChart?parkedChart(card,block,data):''}
+    <div class="parked-body">${rows}${data.showChart?parkedChart(card,block,data):''}${parkedDaily(card,block,data)}
     <p class="parked-note">${t('Estimación según el sensor configurado. El acumulado de hoy puede incluir varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma.')}</p></div>
   </details>`;
 }
@@ -384,5 +413,12 @@ export const batteryStyles=`
 .parked-chart figcaption{color:var(--secondary-text-color);font-size:12px;margin-bottom:2px}
 .parked-chart svg{display:block;width:100%;height:auto}
 .parked-chart-axis{display:flex;justify-content:space-between;color:var(--secondary-text-color);font-size:11px}
+.parked-daily{margin:8px 0 2px}
+.parked-daily figcaption{color:var(--secondary-text-color);font-size:12px;margin-bottom:4px}
+.parked-days{display:flex;align-items:flex-end;gap:4px;height:64px}
+.parked-day{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:2px}
+.parked-bar{display:block;width:100%;max-width:28px;border-radius:3px 3px 0 0;background:var(--primary-color);opacity:.75}
+.parked-today .parked-bar{opacity:.35}
+.parked-day small{color:var(--secondary-text-color);font-size:10px;line-height:1}
 .parked-note{margin:4px 0 0;color:var(--secondary-text-color);font-size:11px;line-height:1.4}
 `;

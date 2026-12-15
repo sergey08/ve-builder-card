@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
-import {parkedEnabled,parkedConsumption,parkedChartRequest,renderBattery,renderParkedConsumption} from '../src/battery.js';
+import {parkedEnabled,parkedConsumption,parkedChartRequest,parkedHistoryDays,parkedDailyAverage,renderBattery,renderParkedConsumption} from '../src/battery.js';
 import {translate,missingTranslations} from '../src/i18n.js';
 import {exportCard,inspectCardImport} from '../src/transfer.js';
 
@@ -253,4 +253,22 @@ test('parked strings are translated in every supported language',()=>{
   for(const lang of ['en','pt','fr','de','it','nl'])
     for(const key of keys)if(!identical[lang]?.includes(translate(key,lang)))
       assert.notEqual(translate(key,lang),key,`${lang}: ${key}`);
+});
+
+test('daily history bars and average exclude the partial today',()=>{
+  assert.equal(parkedHistoryDays(xpengBlock),7);
+  assert.equal(parkedHistoryDays({battery:{parked:{history_days:0}}}),0);
+  assert.equal(parkedHistoryDays({battery:{parked:{history_days:99}}}),30);
+  const days=[{date:'2026-12-12',kwh:1},{date:'2026-12-13',kwh:2},
+    {date:'2026-12-14',kwh:2.625},{date:'2026-12-15',kwh:0,today:true}];
+  assert.equal(parkedDailyAverage(days),(1+2+2.625)/3);
+  const card=fakeCard(xpengState,{_parkedOpen:new Set(['bat']),
+    _parkedDaily:new Map([['bat',{days}]])});
+  const html=renderParkedConsumption(card,xpengBlock,{level:'sensor.soc'});
+  assert.match(html,/Histórico diario/);
+  assert.match(html,/Media diaria/);
+  assert.match(html,/1,88 kWh/);
+  assert.match(html,/parked-today/);
+  const off={...xpengBlock,battery:{parked:{...xpengBlock.battery.parked,history_days:0}}};
+  assert.doesNotMatch(renderParkedConsumption(card,off,{level:'sensor.soc'}),/Histórico diario/);
 });

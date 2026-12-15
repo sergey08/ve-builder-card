@@ -2622,6 +2622,9 @@ for(const [key,labels] of Object.entries({
   'Pérdida equivalente en 24 horas':['Equivalent loss over 24 hours','Perda equivalente em 24 horas','Perte équivalente sur 24 heures','Entsprechender Verlust in 24 Stunden','Perdita equivalente in 24 ore','Equivalent verlies over 24 uur'],
   'Despertares del vehículo':['Vehicle wake-ups','Despertares do veículo','Réveils du véhicule','Fahrzeugaufwachvorgänge','Risvegli del veicolo','Voertuigontwakingen'],
   'Evolución de la batería':['Battery trend','Evolução da bateria','Évolution de la batterie','Akkustandverlauf','Andamento della batteria','Batterijverloop'],
+  'Histórico diario':['Daily history','Histórico diário','Historique quotidien','Tagesverlauf','Storico giornaliero','Daggeschiedenis'],
+  'Media diaria':['Daily average','Média diária','Moyenne quotidienne','Tagesdurchschnitt','Media giornaliera','Daggemiddelde'],
+  'Días de histórico diario':['Days of daily history','Dias de histórico diário','Jours d’historique quotidien','Tage Tagesverlauf','Giorni di storico giornaliero','Dagen daggeschiedenis'],
   'Cargando historial…':['Loading history…','A carregar histórico…','Chargement de l’historique…','Verlauf wird geladen…','Caricamento cronologia…','Geschiedenis laden…'],
   'Sin datos de historial para el gráfico.':['No history data for the chart.','Sem dados de histórico para o gráfico.','Aucune donnée d’historique pour le graphique.','Keine Verlaufsdaten für das Diagramm.','Nessun dato cronologico per il grafico.','Geen geschiedenisgegevens voor de grafiek.'],
   'Estimación según el sensor configurado. El acumulado de hoy puede incluir varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma.':['Estimate from the configured sensor. Today’s total may include several parking sessions, and not all of the loss is phantom drain.','Estimativa segundo o sensor configurado. O acumulado de hoje pode incluir várias sessões de estacionamento e nem toda a perda é consumo fantasma.','Estimation selon le capteur configuré. Le total du jour peut inclure plusieurs sessions de stationnement et toute la perte n’est pas une consommation fantôme.','Schätzung anhand des konfigurierten Sensors. Der Tageswert kann mehrere Parkvorgänge umfassen, und nicht der gesamte Verlust ist Phantomverbrauch.','Stima secondo il sensore configurato. Il totale di oggi può includere più sessioni di sosta e non tutta la perdita è consumo fantasma.','Schatting volgens de geconfigureerde sensor. Het totaal van vandaag kan meerdere parkeersessies omvatten en niet al het verlies is sluipverbruik.'],
@@ -2645,7 +2648,7 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.12.0';
+const VERSION = '1.13.0-beta.1';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -3439,6 +3442,7 @@ class VEBuilderEditor extends HTMLElement {
       wakeups_entity:'Contador de despertares (opcional)',
       show_chart:'Mostrar gráfico de evolución',
       chart_hours:'Horas del gráfico',
+      history_days:'Días de histórico diario',
       position:'Posición del apartado'
     };
     const update=patch=>{
@@ -3450,13 +3454,13 @@ class VEBuilderEditor extends HTMLElement {
     const enabled=parked.enabled===true||(parked.enabled===undefined&&!!parked.entity);
     this.form(panel,{enabled},[bool('enabled')],update).computeLabel=field=>this.t(labels[field.name]);
     if(!enabled)return panel;
-    const form=this.form(panel,{show_chart:true,chart_hours:24,position:'bottom',...parked},[
+    const form=this.form(panel,{show_chart:true,chart_hours:24,history_days:7,position:'bottom',...parked},[
       entity('entity','sensor'),entity('yesterday_entity','sensor'),
       entity('soc_entity','sensor'),entity('initial_soc_entity','sensor'),
       entity('parked_since_entity',['sensor','input_datetime']),
       entity('parked_duration_entity',['sensor','input_number']),
       entity('wakeups_entity',['sensor','counter','input_number']),
-      bool('show_chart'),numeric('chart_hours',1,168),
+      bool('show_chart'),numeric('chart_hours',1,168),numeric('history_days',0,30),
       select('position',{before_modes:'Antes de los modos de carga',before_limits:'Antes de los límites de carga',bottom:'Al final de Batería'})
     ],update);
     form.computeLabel=field=>this.t(labels[field.name]);
@@ -3787,6 +3791,16 @@ function parkedOptions(block){
   const options=block?.battery?.parked;
   return options&&typeof options==='object'&&!Array.isArray(options)?options:{};
 }
+function parkedHistoryDays(block){
+  const value=number(parkedOptions(block).history_days);
+  if(value===null)return 7;
+  return Math.max(0,Math.min(30,Math.round(value)));
+}
+// Mean of complete days only: today is partial and would drag the average.
+function parkedDailyAverage(days){
+  const complete=(days??[]).filter(day=>!day.today&&Number.isFinite(day.kwh));
+  return complete.length?complete.reduce((sum,day)=>sum+day.kwh,0)/complete.length:undefined;
+}
 function parkedEnabled(block){
   const options=parkedOptions(block);
   return options.enabled!==false&&typeof options.entity==='string'&&options.entity.trim()!=='';
@@ -3869,7 +3883,7 @@ function parkedConsumption(block,sources,states,now=Date.now()){
     entity,todayKwh,yesterdayKwh,parkedHours:hours,initialSoc,currentSoc,socDrop,
     phantomW,per24hKwh:phantomW!==undefined?phantomW*24/1000:undefined,
     wakeups:wakeups!==null&&wakeups>=0?Math.round(wakeups):undefined,
-    showChart:options.show_chart!==false,
+    showChart:options.show_chart!==false,historyDays:parkedHistoryDays(block),
     position:['before_modes','before_limits'].includes(options.position)?options.position:'bottom'
   };
 }
@@ -3918,6 +3932,25 @@ function parkedChart(card,block,data){
     <polyline points="${coords}" fill="none" stroke="var(--primary-color)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
     <div class="parked-chart-axis"><span>${escape(format(max,Number.isInteger(max)?0:1,card.lang))} ${escape(unit)}</span><span>${escape(format(min,Number.isInteger(min)?0:1,card.lang))} ${escape(unit)}</span></div></figure>`;
 }
+function parkedDaily(card,block,data){
+  if(!data.historyDays)return '';
+  const entry=card._parkedDaily?.get(block.id);
+  const days=(entry?.days??[]).filter(day=>Number.isFinite(day.kwh));
+  if(days.length<2)return '';
+  const max=Math.max(...days.map(day=>day.kwh),0.001);
+  const weekday=new Intl.DateTimeFormat(card.lang,{weekday:'narrow',timeZone:'UTC'});
+  const full=new Intl.DateTimeFormat(card.lang,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+  const bars=days.map(day=>{
+    const date=new Date(day.date+'T00:00:00Z');
+    const label=`${full.format(date)}: ${format(day.kwh,2,card.lang)} kWh`;
+    return `<div class="parked-day${day.today?' parked-today':''}" title="${escape(label)}"><span class="parked-bar" style="height:${Math.max(3,day.kwh/max*100).toFixed(1)}%"></span><small>${escape(weekday.format(date))}</small></div>`;
+  }).join('');
+  const average=parkedDailyAverage(days);
+  const averageRow=average!==undefined
+    ?`<div class="parked-row"><span>${escape(card.t('Media diaria'))}</span><strong>${escape(format(average,2,card.lang)+' kWh')}</strong></div>`:'';
+  return `<figure class="parked-daily"><figcaption>${escape(card.t('Histórico diario'))}</figcaption>
+    <div class="parked-days" role="img" aria-label="${escape(card.t('Histórico diario'))}">${bars}</div>${averageRow}</figure>`;
+}
 function renderParkedConsumption(card,block,sources){
   const data=parkedConsumption(block,sources,card.state);
   if(!data)return '';
@@ -3939,7 +3972,7 @@ function renderParkedConsumption(card,block,sources){
   ].join('');
   return `<details class="parked-consumption" data-parked-consumption="${escape(block.id)}"${card._parkedOpen?.has(block.id)?' open':''}>
     <summary><span>${t('Consumo en estacionamiento')}</span><span class="parked-summary">${t('Energía perdida estimada')}: <strong>${escape(summary)}</strong></span></summary>
-    <div class="parked-body">${rows}${data.showChart?parkedChart(card,block,data):''}
+    <div class="parked-body">${rows}${data.showChart?parkedChart(card,block,data):''}${parkedDaily(card,block,data)}
     <p class="parked-note">${t('Estimación según el sensor configurado. El acumulado de hoy puede incluir varias sesiones de estacionamiento y no toda la pérdida es consumo fantasma.')}</p></div>
   </details>`;
 }
@@ -4086,6 +4119,13 @@ const batteryStyles=`
 .parked-chart figcaption{color:var(--secondary-text-color);font-size:12px;margin-bottom:2px}
 .parked-chart svg{display:block;width:100%;height:auto}
 .parked-chart-axis{display:flex;justify-content:space-between;color:var(--secondary-text-color);font-size:11px}
+.parked-daily{margin:8px 0 2px}
+.parked-daily figcaption{color:var(--secondary-text-color);font-size:12px;margin-bottom:4px}
+.parked-days{display:flex;align-items:flex-end;gap:4px;height:64px}
+.parked-day{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:2px}
+.parked-bar{display:block;width:100%;max-width:28px;border-radius:3px 3px 0 0;background:var(--primary-color);opacity:.75}
+.parked-today .parked-bar{opacity:.35}
+.parked-day small{color:var(--secondary-text-color);font-size:10px;line-height:1}
 .parked-note{margin:4px 0 0;color:var(--secondary-text-color);font-size:11px;line-height:1.4}
 `;
 
@@ -4685,6 +4725,44 @@ class VEBuilderCard extends HTMLElement {
       });
     }
   }
+  syncParkedDaily(){
+    if(typeof this._hass.callWS!=='function')return;
+    const blocks=this.config.blocks.filter(isBatteryBlock);
+    this._parkedDaily??=new Map();
+    const timeZone=this._hass.config?.time_zone;
+    const localDay=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+    const today=localDay.format(new Date());
+    for(const block of blocks){
+      const days=parkedHistoryDays(block);
+      const entity=block.battery?.parked?.entity;
+      if(!parkedEnabled(block)||!days||!entity){this._parkedDaily.delete(block.id);continue;}
+      const key=JSON.stringify([entity,days,today,timeZone]);
+      const old=this._parkedDaily.get(block.id);
+      if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
+      const entry={key,loading:true,days:old?.days??[]};
+      this._parkedDaily.set(block.id,entry);
+      const unit=this.state[entity]?.attributes?.unit_of_measurement;
+      const scale=unit==='Wh'?0.001:unit==='MWh'?1000:1;
+      this._hass.callWS({
+        type:'recorder/statistics_during_period',statistic_ids:[entity],period:'day',types:['change'],
+        start_time:new Date(Date.now()-(days+1)*86400000).toISOString(),end_time:new Date().toISOString(),
+      }).then(result=>{
+        const byDate=new Map();
+        for(const row of result[entity]??[]){
+          if(!Number.isFinite(row.change))continue;
+          const date=localDay.format(new Date(row.start));
+          byDate.set(date,(byDate.get(date)??0)+Math.max(0,row.change)*scale);
+        }
+        entry.days=[...byDate.entries()].sort(([a],[b])=>a<b?-1:1).slice(-days)
+          .map(([date,kwh])=>({date,kwh,today:date===today}));
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._parkedDaily.get(block.id)!==entry)return;
+        Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
   recentCharges(block){
     if(!block.recent_charges?.connector_entity)return '';
     const entry=this._recentCharges?.get(block.id);
@@ -4824,6 +4902,7 @@ class VEBuilderCard extends HTMLElement {
     this.syncVehicleStatistics();
     this.syncRecentCharges();
     this.syncParkedHistory();
+    this.syncParkedDaily();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
     const unchanged=!this._dirty&&this._renderLanguage===this.lang&&this._renderUser===this._hass.user&&this._renderStates?.length===states.length&&states.every((state,i)=>state===this._renderStates[i]);
