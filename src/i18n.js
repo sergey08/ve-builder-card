@@ -2683,3 +2683,26 @@ for(const [key,labels] of Object.entries({
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
+
+for(const [key,labels] of Object.entries({
+  'Resumen · últimos {days} días':['Summary · last {days} days','Resumo · últimos {days} dias','Résumé · {days} derniers jours','Zusammenfassung · letzte {days} Tage','Riepilogo · ultimi {days} giorni','Samenvatting · laatste {days} dagen'],
+  'Resumen · último día':['Summary · last day','Resumo · último dia','Résumé · dernier jour','Zusammenfassung · letzter Tag','Riepilogo · ultimo giorno','Samenvatting · laatste dag'],
+  'Distancia total':['Total distance','Distância total','Distance totale','Gesamtstrecke','Distanza totale','Totale afstand'],
+  'Número de viajes':['Number of trips','Número de viagens','Nombre de trajets','Anzahl der Fahrten','Numero di viaggi','Aantal ritten'],
+  'Consumo medio':['Average consumption','Consumo médio','Consommation moyenne','Durchschnittsverbrauch','Consumo medio','Gemiddeld verbruik'],
+  'Viaje más largo':['Longest trip','Viagem mais longa','Trajet le plus long','Längste Fahrt','Viaggio più lungo','Langste rit'],
+  'Mostrar resumen de viajes':['Show trip summary','Mostrar resumo de viagens','Afficher le résumé des trajets','Fahrtenzusammenfassung anzeigen','Mostra riepilogo viaggi','Rittensamenvatting tonen'],
+  'Días del resumen de viajes':['Trip summary days','Dias do resumo de viagens','Jours du résumé des trajets','Tage der Fahrtenzusammenfassung','Giorni del riepilogo viaggi','Dagen van de rittensamenvatting']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}
+
+for(const [key,labels] of Object.entries({
+  'Buscar en el editor':['Search the editor','Pesquisar no editor','Rechercher dans l’éditeur','Im Editor suchen','Cerca nell’editor','Zoeken in de editor'],
+  'Sin resultados para la búsqueda.':['No results for this search.','Sem resultados para a pesquisa.','Aucun résultat pour cette recherche.','Keine Ergebnisse für diese Suche.','Nessun risultato per questa ricerca.','Geen resultaten voor deze zoekopdracht.'],
+  'Detectadas:':['Detected:','Detetadas:','Détectées :','Erkannt:','Rilevate:','Gevonden:']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}

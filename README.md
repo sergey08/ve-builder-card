@@ -30,9 +30,11 @@ statistics:
     count: 5                                # trips to show (1-20)
     days: 10                                # days back (1-30)
     usable_battery_kwh: 87.5                # optional, enables consumption estimate
+    show_summary: true                      # optional, trip summary (default on)
+    summary_days: 7                         # optional, summary period in days (1-30)
 ```
 
-Each figure appears only when its source is configured. Consumption is an estimate from the battery drop and the usable capacity, so it is coarse on short trips with whole-percent battery readings. The list depends on how much state history Recorder retains.
+Each figure appears only when its source is configured. Consumption is an estimate from the battery drop and the usable capacity, so it is coarse on short trips with whole-percent battery readings. The list depends on how much state history Recorder retains. At the top of the section, a summary of the last `summary_days` days (7 by default, 1-30, or fewer when `days` is smaller) shows the total distance, number of trips, distance-weighted average consumption and longest trip, calculated over every trip in the period rather than only the visible ones; hide it with `show_summary: false` or in the visual editor, where the summary period is configurable too.
 
 **Recent trips** and **Recent charges** share the same look and are both collapsible like Parked consumption: closed by default showing the last trip or charge, and they keep their open or closed state across sensor updates.
 
@@ -185,6 +187,8 @@ Four tyre-pressure readings, transmission state and context-aware advice.
 Open a field’s entity picker to select a compatible entity. The vehicle overview shows a default illustration until you choose an image.
 
 Set a title, add blocks and select entities. Rename blocks and fields, add or remove items, and drag fields or blocks to reorder them. Use the visual editor to choose field size, width, icons, units, decimal places and presentation as information, buttons or bars. Undo and redo are available during an editing session.
+
+The editor has a search box at the top that filters sections and fields by label, ignoring case and accents, and every section folds away and remembers its open or closed state while you edit — handy on mobile. Empty entity fields also show short **Detected:** suggestions matched from your Home Assistant entities (odometer, battery level and health, speed, gear, parked consumption and more); nothing is filled in until you tap one, and the saved configuration is the same as picking it manually.
 
 Start from an electric vehicle, combustion vehicle, costs or vehicle map template. Templates contain no preassigned sensors. Each card has its own configuration. The optional device filter helps find entities without changing their device assignments.
 

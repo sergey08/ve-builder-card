@@ -1,0 +1,9 @@
+# VE Builder Card 1.16.0-beta.2
+
+## English
+
+Trip summary from beta.1, plus a friendlier visual editor. A search box at the top filters sections and fields by label, ignoring case and accents, without losing focus or your place while typing; every editor section folds away and remembers its open or closed state during the editing session, which shortens scrolling a lot on mobile. Empty entity fields show short **Detected:** suggestions matched automatically from your Home Assistant entities — odometer, battery level and health, speed, gear, parked consumption, range, charging power, connector, charging state, charged/solar energy, cost, wake-ups, tyre pressures and more — with available entities ranked first and unavailable ones only when nothing else exists. Nothing is ever filled in automatically: tapping a suggestion fills the field exactly as picking it manually would, and the saved configuration schema is unchanged.
+
+## Español
+
+Resumen de viajes de la beta.1 y un editor visual más cómodo. Un buscador arriba filtra apartados y campos por su etiqueta, sin distinguir mayúsculas ni acentos y sin perder el foco ni tu sitio al escribir; cada apartado del editor se puede plegar y recuerda si lo dejaste abierto o cerrado durante la sesión de edición, lo que acorta mucho el desplazamiento en el móvil. Los campos de entidad vacíos muestran sugerencias cortas **Detectadas:** buscadas automáticamente entre tus entidades de Home Assistant —odómetro, nivel y salud de batería, velocidad, marcha, consumo en estacionamiento, autonomía, potencia de carga, conector, estado de carga, energía cargada/solar, coste, despertares, presiones de neumáticos y más—, con las entidades disponibles primero y las no disponibles solo si no hay otra. Nunca se rellena nada automáticamente: pulsar una sugerencia rellena el campo igual que elegirla a mano, y el esquema de configuración guardado no cambia.

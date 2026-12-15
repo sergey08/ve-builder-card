@@ -30,9 +30,11 @@ statistics:
     count: 5                                # viajes a mostrar (1-20)
     days: 10                                # días hacia atrás (1-30)
     usable_battery_kwh: 87.5                # opcional, activa la estimación de consumo
+    show_summary: true                      # opcional, resumen de viajes (activado por defecto)
+    summary_days: 7                         # opcional, periodo del resumen en días (1-30)
 ```
 
-Cada dato aparece solo si su fuente está configurada. El consumo es una estimación según la caída de batería y la capacidad útil, así que es grueso en viajes cortos con lecturas de batería en porcentaje entero. La lista depende de cuánto historial conserve Recorder.
+Cada dato aparece solo si su fuente está configurada. El consumo es una estimación según la caída de batería y la capacidad útil, así que es grueso en viajes cortos con lecturas de batería en porcentaje entero. La lista depende de cuánto historial conserve Recorder. En la parte superior del apartado, un resumen de los últimos `summary_days` días (7 por defecto, 1-30, o menos si `days` es menor) muestra la distancia total, el número de viajes, el consumo medio ponderado por distancia y el viaje más largo, calculado sobre todos los viajes del periodo y no solo los visibles; se oculta con `show_summary: false` o en el editor visual, donde también se configura el periodo del resumen.
 
 **Viajes recientes** y **Cargas recientes** comparten el mismo aspecto y ambos son desplegables como Consumo en estacionamiento: cerrados por defecto mostrando el último viaje o la última carga, y conservan su estado abierto o cerrado ante actualizaciones de sensores.
 
@@ -195,6 +197,8 @@ Presiones de las cuatro ruedas, marcha y consejos según las condiciones.
 Abre el selector de un campo para elegir una entidad compatible. Inicio con imagen muestra una ilustración por defecto hasta que elijas otra imagen.
 
 Pon un título, añade apartados y elige las entidades. Cambia los nombres de apartados y campos, añade o elimina elementos y arrastra campos o apartados para ordenarlos. El editor permite elegir tamaño, anchura, iconos, unidades, decimales y presentación como información, botones o barras. Puedes deshacer y rehacer durante la sesión de edición.
+
+El editor tiene un buscador arriba que filtra apartados y campos por su etiqueta, sin distinguir mayúsculas ni acentos, y cada apartado se puede plegar y recuerda si lo dejaste abierto o cerrado mientras editas, muy útil en el móvil. Los campos de entidad vacíos muestran además sugerencias cortas **Detectadas:** buscadas entre tus entidades de Home Assistant (odómetro, nivel y salud de batería, velocidad, marcha, consumo en estacionamiento y más); nada se rellena hasta que pulsas una, y la configuración guardada es la misma que eligiéndola a mano.
 
 Empieza con una plantilla de vehículo eléctrico, vehículo de combustión, gastos o mapa del vehículo. Las plantillas no traen sensores preasignados. Cada tarjeta tiene su propia configuración. El filtro opcional por dispositivo facilita encontrar entidades sin cambiar su dispositivo asignado.
 
