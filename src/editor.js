@@ -546,11 +546,15 @@ export class VEBuilderEditor extends HTMLElement {
         soc_entity:'Sensor de batería actual (opcional)',
         speed_entity:'Sensor de velocidad (opcional)',
         shift_entity:'Sensor de marcha (opcional)',
+        latitude_entity:'Sensor de latitud para rutas (opcional)',
+        longitude_entity:'Sensor de longitud para rutas (opcional)',
+        location_entity:'Entidad de ubicación para rutas (opcional)',
         count:'Viajes a mostrar',
         days:'Días hacia atrás',
         usable_battery_kwh:'Capacidad útil de la batería · kWh (opcional)',
         show_summary:'Mostrar resumen de viajes',
-        summary_days:'Días del resumen de viajes'
+        summary_days:'Días del resumen de viajes',
+        show_day_picker:'Mostrar selector de día'
       };
       const updateTrips=patch=>{
         const refresh='enabled' in patch&&patch.enabled!==block.statistics?.trips?.enabled;
@@ -562,16 +566,21 @@ export class VEBuilderEditor extends HTMLElement {
       this.form(tripsPanel,{enabled:tripsEnabled},[bool('enabled')],updateTrips)
         .computeLabel=field=>this.t(tripLabels[field.name]);
       if(tripsEnabled){
-        const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,summary_days:7,...trips},[
+        const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,summary_days:7,show_day_picker:true,...trips},[
           entity('odometer_entity','sensor'),entity('soc_entity','sensor'),
           entity('speed_entity','sensor'),entity('shift_entity',['sensor','select']),
-          numeric('count',1,20),numeric('days',1,30),bool('show_summary'),numeric('summary_days',1,30),
+          entity('latitude_entity','sensor'),entity('longitude_entity','sensor'),
+          entity('location_entity',['device_tracker','person']),
+          numeric('count',1,20),numeric('days',1,30),bool('show_summary'),numeric('summary_days',1,30),bool('show_day_picker'),
           numeric('usable_battery_kwh',0,300,0.1)
         ],updateTrips,{labels:tripLabels});
         tripsForm.computeLabel=field=>this.t(tripLabels[field.name]);
         const hint=document.createElement('p');hint.className='muted';
         hint.textContent=this.t('Los viajes se reconstruyen del historial de Home Assistant: con sensor de marcha se usan los tramos en D/R hasta P; sin él, los incrementos del odómetro. La lista depende de cuánto historial conserve Recorder. El consumo solo se estima si indicas la capacidad útil.');
         tripsPanel.append(hint);
+        const routeHint=document.createElement('p');routeHint.className='muted';
+        routeHint.textContent=this.t('Para el mapa de ruta de cada viaje («Ver ruta»), indica los sensores de latitud y longitud: Recorder guarda su historial numérico. Una entidad de ubicación (device_tracker) solo sirve si Recorder guarda sus atributos de latitud y longitud, algo que no hacen todas las integraciones (XPengTK, por ejemplo, no); si están los sensores, mandan ellos. Las teselas del mapa se piden a OpenTopoMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.');
+        tripsPanel.append(routeHint);
       }
     }else if(block.type==='expenses'){
       const charges=this.panel(panel,block.id+'-recent-charges','Cargas recientes');

@@ -101,7 +101,21 @@ const SPECS={
     strong:/charge current limit|charging current|intensidad|charge current| courant de charge|ladestrom|corrente di ricarica|laadstroom/,
     exclude:/voltage|voltaje|power|potencia/},
   preheat:{domains:['binary_sensor','input_boolean','switch','sensor'],
-    strong:/battery preheat|precalentamiento|precondition|preconditionnement|vorkonditionierung|precondizionamento|voorverwarming/}
+    strong:/battery preheat|precalentamiento|precondition|preconditionnement|vorkonditionierung|precondizionamento|voorverwarming/},
+  // Separate coordinate sensors: their numeric state history is
+  // what Recorder keeps, unlike tracker attributes.
+  latitude:{domains:['sensor'],units:['°','deg','degrees','grados'],
+    strong:/latitude|latitud|breitengrad|latitudine|breedtegraad|\blat\b/,
+    exclude:/longitude|longitud|langengrad|longitudine|lengtegraad/},
+  longitude:{domains:['sensor'],units:['°','deg','degrees','grados'],
+    strong:/longitude|longitud|langengrad|longitudine|lengtegraad|\blon\b|\blng\b/,
+    exclude:/latitude|latitud|breitengrad|latitudine|breedtegraad/},
+  // Trackers are recognised by name and, stronger still, by actually
+  // carrying latitude/longitude attributes (a vehicle tracker with a
+  // cryptic name still qualifies; phones are excluded by name).
+  location:{domains:['device_tracker','person'],coordinates:true,
+    strong:/location|ubicacion|position|posicion|gps|localisation|standort|posizione|locatie|vehicle|vehiculo|car|coche|auto/,
+    exclude:/phone|telefono|mobile|movil|smartphone/}
 };
 
 // Tyre pressure roles reuse the wizard's side/axle approach.
@@ -133,7 +147,13 @@ export function detectEntities(states={},limit=3){
       let score=0;
       if(spec.strong.test(name))score=3;
       else if(spec.medium?.test(name))score=1;
-      else continue;
+      const hasCoordinates=spec.coordinates
+        &&state.attributes?.latitude!==null&&state.attributes?.latitude!==undefined
+        &&state.attributes?.longitude!==null&&state.attributes?.longitude!==undefined
+        &&Number.isFinite(Number(state.attributes.latitude))
+        &&Number.isFinite(Number(state.attributes.longitude));
+      if(hasCoordinates)score=score?score+2:2;
+      if(!score)continue;
       if(spec.units){
         if(unit&&spec.units.includes(unit))score+=2;
         else if(unit)continue; // a known, incompatible unit disqualifies
@@ -166,7 +186,8 @@ const FIELD_ROLES={
   intensity_entity:'intensity',preheat_state_entity:'preheat',
   distance_entity:'distance',charged_entity:'charged_energy',
   solar_entity:'solar_energy',cost_entity:'cost',
-  solar_savings_entity:'solar_savings',
+  solar_savings_entity:'solar_savings',location_entity:'location',
+  latitude_entity:'latitude',longitude_entity:'longitude',
   front_left:'pressure_front_left',front_right:'pressure_front_right',
   rear_left:'pressure_rear_left',rear_right:'pressure_rear_right'
 };
@@ -177,6 +198,9 @@ export function roleForEditorField(name,hint){
 // Generic fields carry a user-visible name instead of a fixed key;
 // map the standard names (any supported language, folded) to roles.
 const LABEL_ROLES=[
+  [/latitud|latitude|breitengrad|latitudine|breedtegraad/,'latitude'],
+  [/longitud|longitude|langengrad|longitudine|lengtegraad/,'longitude'],
+  [/ubicacion|location|localisation|standort|posizione|locatie|gps/,'location'],
   [/odometro|odometer|mileage|kilometerstand|compteur kilometrique|contachilometri|kilometerteller/,'odometer'],
   [/autonomia|range|reichweite|autonomie|actieradius/,'range'],
   [/potencia de carga|charging power|puissance de charge|ladeleistung|potenza di ricarica|laadvermogen/,'charging_power'],

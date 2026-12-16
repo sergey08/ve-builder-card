@@ -27,14 +27,26 @@ statistics:
     soc_entity: sensor.nivel_bateria        # opcional, batería inicial/final
     speed_entity: sensor.velocidad          # opcional, tiempo en movimiento y velocidad máxima
     shift_entity: sensor.marcha             # opcional, segmentación D/R hasta P
+    latitude_entity: sensor.latitud         # opcional, mapa de ruta (con longitud)
+    longitude_entity: sensor.longitud       # opcional, mapa de ruta (con latitud)
+    location_entity: device_tracker.coche   # opcional, alternativa para el mapa de ruta
     count: 5                                # viajes a mostrar (1-20)
     days: 10                                # días hacia atrás (1-30)
     usable_battery_kwh: 87.5                # opcional, activa la estimación de consumo
     show_summary: true                      # opcional, resumen de viajes (activado por defecto)
     summary_days: 7                         # opcional, periodo del resumen en días (1-30)
+    show_day_picker: true                   # opcional, buscar un día (activado por defecto)
 ```
 
 Cada dato aparece solo si su fuente está configurada. El consumo es una estimación según la caída de batería y la capacidad útil, así que es grueso en viajes cortos con lecturas de batería en porcentaje entero. La lista depende de cuánto historial conserve Recorder. En la parte superior del apartado, un resumen de los últimos `summary_days` días (7 por defecto, 1-30, o menos si `days` es menor) muestra la distancia total, el número de viajes, el consumo medio ponderado por distancia y el viaje más largo, calculado sobre todos los viajes del periodo y no solo los visibles; se oculta con `show_summary: false` o en el editor visual, donde también se configura el periodo del resumen.
+
+Dentro del apartado, **Buscar un día** permite elegir un día natural (en la zona horaria de tu Home Assistant) en lugar de los últimos días configurados: la lista muestra entonces los viajes de ese día con su propio resumen —distancia total, número de viajes, consumo medio y viaje más largo— y **Ver ruta** sigue funcionando por viaje. **Últimos días** vuelve a la lista habitual. Un día ya cubierto por el historial cargado se filtra sin una nueva petición; un día más antiguo carga solo ese día bajo demanda y queda en caché, así que depende de cuánto historial conserve Recorder y los días sin viajes lo dicen discretamente. No se aceptan fechas futuras, el día elegido es solo estado de vista (nunca se guarda en la configuración) y el selector se puede ocultar con `show_day_picker: false` o en el editor visual.
+
+Cada viaje puede ganar también un botón **Ver ruta** que dibuja su recorrido en un mapa: teselas de OpenTopoMap (datos © OpenStreetMap contributors, SRTM; estilo © OpenTopoMap, CC-BY-SA) con la ruta y marcadores de inicio y fin, ajustado al viaje. Configura para ello los sensores separados `latitude_entity` y `longitude_entity`: Recorder guarda su historial numérico y ambos historiales se emparejan por tiempo. Una `location_entity` —un `device_tracker` (o `person`) con atributos `latitude`/`longitude`— solo sirve como alternativa si Recorder guarda esos atributos, algo que no hacen todas las integraciones: XPengTK, por ejemplo, solo registra los cambios de estado home/not_home de su tracker, así que con XPengTK hay que usar sus sensores de latitud y longitud. Si están ambos, mandan los sensores. La ruta se reconstruye del historial de Home Assistant durante la ventana del viaje, solo cuando la abres, y depende de cuánto historial conserve Recorder y de cada cuánto informe de posición tu integración; los viajes con menos de dos posiciones distintas muestran un aviso discreto de sin datos. Privacidad: las teselas del mapa se piden a OpenTopoMap, que recibe la zona de la ruta que estás viendo (solo coordenadas de tesela, sin cuenta ni clave API); si una tesela no carga, se descarta y la ruta se sigue dibujando sobre fondo neutro. Al hacer clic en el mapa en línea se abre ampliado en una ventana con controles de zoom: botones +/−, rueda del ratón, pellizco y doble clic acercan alrededor del puntero, y arrastrando se desplaza el mapa; las teselas se recalculan para cada nivel de zoom (2–17) y la vista se conserva ante actualizaciones de sensores mientras la ventana está abierta. Se cierra con el botón de cerrar, Escape o un clic fuera. Las coordenadas nunca se guardan en la configuración de la tarjeta ni en las exportaciones.
+
+<img src="assets/screenshots/recent-trips-117-es.svg" alt="Viajes recientes con resumen de viajes, Buscar un día y botones Ver ruta en Home Assistant" width="360">
+
+<img src="assets/screenshots/trip-route-map-117-es.svg" alt="Mapa de ruta de un viaje ampliado con controles de zoom en Home Assistant" width="640">
 
 **Viajes recientes** y **Cargas recientes** comparten el mismo aspecto y ambos son desplegables como Consumo en estacionamiento: cerrados por defecto mostrando el último viaje o la última carga, y conservan su estado abierto o cerrado ante actualizaciones de sensores.
 

@@ -6,7 +6,7 @@ import {language,translate,standardLabel} from './i18n.js';
 import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
 import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles,parkedHistoryDays,parkedEnabled,parkedOptions,parkedTodayFromHistory} from './battery.js';
-import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips} from './trips.js';
+import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,tripDayPickerEnabled,validTripDay,tripsForDay,tripDayCacheKey,tripLocalDate,routeMapLayout,routeMapSvg,zoomRouteMapView,panRouteMapView,ROUTE_MAP_MIN_ZOOM,ROUTE_MAP_MAX_ZOOM,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT} from './trips.js';
 import './editor.js';
 
 const defaultVehicleImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 230"><g fill="none" stroke="#82919c" stroke-width="5" stroke-linejoin="round"><path fill="#82919c" fill-opacity=".23" d="M44 148l7-27 48-14 40-34q11-10 29-10h75q20 0 31 12l31 33 37 10q14 4 16 19l2 18H44z"/><path d="m110 110 39-32h58v32zm110-32h22q14 0 23 10l20 22h-65z"/><circle cx="109" cy="154" r="22" fill="#38434b"/><circle cx="300" cy="154" r="22" fill="#38434b"/></g></svg>');
@@ -637,7 +637,8 @@ export class VEBuilderCard extends HTMLElement {
       const key=JSON.stringify([ids,days,today,timeZone,options.usable_battery_kwh]);
       const old=this._recentTrips.get(block.id);
       if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
-      const entry={key,loading:true,trips:old?.trips??[]};
+      const loadedFrom=Date.now()-days*86400000;
+      const entry={key,loading:true,trips:old?.trips??[],loadedFrom:old?.loadedFrom};
       this._recentTrips.set(block.id,entry);
       const units={
         odometer:this.state[options.odometer_entity]?.attributes?.unit_of_measurement,
@@ -645,14 +646,146 @@ export class VEBuilderCard extends HTMLElement {
       };
       this._hass.callWS({
         type:'history/history_during_period',
-        start_time:new Date(Date.now()-days*86400000).toISOString(),end_time:new Date().toISOString(),
+        start_time:new Date(loadedFrom).toISOString(),end_time:new Date().toISOString(),
         entity_ids:ids,minimal_response:true,no_attributes:true,
         significant_changes_only:false,
       }).then(history=>{
         entry.trips=buildTrips(history,options,units);
+        entry.loadedFrom=loadedFrom;
       }).catch(()=>{entry.error=true;}).finally(()=>{
         if(this._recentTrips.get(block.id)!==entry)return;
         Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
+  // One chosen calendar day, looked up on demand and cached per date
+  // and configuration. A day fully inside the history already loaded
+  // for Recent trips is filtered from it without a new request; an
+  // older day fetches just that day (plus context after midnight so a
+  // late trip can close) with the same trip segmentation. Past days
+  // stay cached for the session; today follows the Recent trips
+  // refresh. A failed fetch stays cached until the day is cleared and
+  // chosen again, like route maps.
+  syncTripDays(){
+    if(typeof this._hass.callWS!=='function')return;
+    this._tripDays??=new Map();
+    const timeZone=this._hass.config?.time_zone;
+    const today=tripLocalDate(Date.now(),timeZone);
+    for(const block of this.config.blocks.filter(item=>item.type==='statistics')){
+      const options=tripOptions(block);
+      const selected=tripDayPickerEnabled(block)
+        ?this._tripDaySelected?.get(block.id):undefined;
+      const window=selected?validTripDay(selected,timeZone):null;
+      if(!tripsEnabled(block)||!window)continue;
+      const key=tripDayCacheKey(block,window.date,timeZone);
+      const cached=this._tripDays.get(key);
+      const recent=this._recentTrips?.get(block.id);
+      const covered=recent&&!recent.loading&&!recent.error
+        &&Number.isFinite(recent.loadedFrom)&&window.start>=recent.loadedFrom;
+      if(covered){
+        if(cached?.source==='recent'&&cached.sourceChecked===recent.checked)continue;
+        if(cached?.loading)continue;
+        this._tripDays.set(key,{key,blockId:block.id,date:window.date,
+          source:'recent',sourceChecked:recent.checked,checked:recent.checked,
+          trips:tripsForDay(recent.trips,window)});
+        continue;
+      }
+      if(cached){
+        // Today is still moving: refresh it at most every 5 minutes,
+        // the Recent trips cadence. Past days never change.
+        const stale=window.date===today&&!cached.loading
+          &&Date.now()-(cached.checked??0)>=300000;
+        if(!stale)continue;
+        this._tripDays.delete(key);
+      }else if(recent?.loading&&window.end>Date.now()-tripDays(block)*86400000){
+        // The day may be covered by the history already on its way;
+        // wait for it instead of asking twice.
+        continue;
+      }
+      const ids=[...new Set([options.odometer_entity,options.soc_entity,
+        options.speed_entity,options.shift_entity].filter(Boolean))];
+      const entry={key,blockId:block.id,date:window.date,loading:true,trips:[]};
+      this._tripDays.set(key,entry);
+      while(this._tripDays.size>40)this._tripDays.delete(this._tripDays.keys().next().value);
+      const units={
+        odometer:this.state[options.odometer_entity]?.attributes?.unit_of_measurement,
+        speed:this.state[options.speed_entity]?.attributes?.unit_of_measurement
+      };
+      this._hass.callWS({
+        type:'history/history_during_period',
+        // From local midnight, with the state at midnight included so
+        // odometer/SOC/gear at the day boundary are known, plus half a
+        // day of context so a trip starting late can still close;
+        // trips are then kept by their start day.
+        start_time:new Date(window.start).toISOString(),
+        end_time:new Date(Math.min(window.end+12*3600000,Date.now())).toISOString(),
+        entity_ids:ids,minimal_response:true,no_attributes:true,
+        significant_changes_only:false,include_start_time_state:true,
+      }).then(history=>{
+        entry.trips=tripsForDay(buildTrips(history,options,units),window);
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._tripDays.get(key)!==entry)return;
+        Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
+  // Route maps are fetched on demand, only for the trip the user
+  // opened, and cached per trip so sensor updates never re-request
+  // history or re-render in a loop. A failed fetch stays cached as
+  // an error until the user closes and reopens the route.
+  // A trip open for its route may come from the recent list or from
+  // the chosen calendar day; both share the same route cache.
+  tripByStart(block,start){
+    const recent=this._recentTrips?.get(block.id)?.trips
+      ?.find(item=>item.start===start);
+    if(recent)return recent;
+    const timeZone=this._hass?.config?.time_zone;
+    const selected=tripDayPickerEnabled(block)
+      ?this._tripDaySelected?.get(block.id):undefined;
+    if(!selected)return undefined;
+    return this._tripDays?.get(tripDayCacheKey(block,selected,timeZone))
+      ?.trips?.find(item=>item.start===start);
+  }
+  syncTripRoutes(){
+    if(typeof this._hass.callWS!=='function')return;
+    this._tripRoutes??=new Map();
+    for(const block of this.config.blocks.filter(item=>item.type==='statistics')){
+      const options=tripOptions(block);
+      const source=tripRouteSource(options);
+      const openStart=this._tripRouteOpen?.get(block.id);
+      if(!source||openStart===undefined)continue;
+      const trip=this.tripByStart(block,openStart);
+      if(!trip)continue;
+      const key=tripRouteKey(block.id,source,trip);
+      if(this._tripRoutes.has(key))continue;
+      const entry={loading:true};
+      this._tripRoutes.set(key,entry);
+      while(this._tripRoutes.size>40)this._tripRoutes.delete(this._tripRoutes.keys().next().value);
+      const margin=15*60000;
+      this._hass.callWS({
+        type:'history/history_during_period',
+        start_time:new Date(trip.start-margin).toISOString(),
+        end_time:new Date(Math.min(trip.end+margin,Date.now())).toISOString(),
+        entity_ids:source.kind==='coordinates'
+          ?[source.latitude,source.longitude]:[source.location],
+        // Tracker attributes carry latitude/longitude, so they must
+        // be kept there; coordinate sensors only need their numeric
+        // state history, which Recorder always keeps.
+        minimal_response:true,no_attributes:source.kind==='coordinates',
+        significant_changes_only:false,include_start_time_state:true,
+      }).then(history=>{
+        const window={start:trip.start,end:trip.end};
+        entry.points=decimateRoutePoints(source.kind==='coordinates'
+          ?routePointsFromCoordinateHistory(
+            history?.[source.latitude],history?.[source.longitude],window)
+          :routePointsFromHistory(history?.[source.location],window));
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._tripRoutes.get(key)!==entry)return;
+        entry.loading=false;
         this._dirty=true;
         this.render();
       });
@@ -806,6 +939,8 @@ export class VEBuilderCard extends HTMLElement {
     this.syncParkedDaily();
     this.syncParkedToday();
     this.syncRecentTrips();
+    this.syncTripDays();
+    this.syncTripRoutes();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
     const unchanged=!this._dirty&&this._renderLanguage===this.lang&&this._renderUser===this._hass.user&&this._renderStates?.length===states.length&&states.every((state,i)=>state===this._renderStates[i]);
@@ -886,6 +1021,215 @@ export class VEBuilderCard extends HTMLElement {
         });
       });
     }
+    // A tile that fails to load (offline, provider error) is removed
+    // so the route stays readable over the neutral background instead
+    // of showing a broken or blocked image.
+    this.shadowRoot.querySelectorAll('.ve-trip-route-tile').forEach(tile=>
+      tile.addEventListener('error',()=>tile.remove()));
+    this.shadowRoot.querySelectorAll('[data-trip-route]').forEach(button=>button.addEventListener('click',()=>{
+      const blockId=button.dataset.tripRoute,start=Number(button.dataset.tripStart);
+      this._tripRouteOpen??=new Map();
+      if(this._tripRouteOpen.get(blockId)===start)this._tripRouteOpen.delete(blockId);
+      else{
+        this._tripRouteOpen.set(blockId,start);
+        // Reopening after a failed fetch retries it once.
+        const block=this.config.blocks.find(item=>item.id===blockId);
+        const trip=block?this.tripByStart(block,start):undefined;
+        if(block&&trip){
+          const key=tripRouteKey(blockId,tripRouteSource(tripOptions(block)),trip);
+          if(this._tripRoutes?.get(key)?.error)this._tripRoutes.delete(key);
+        }
+      }
+      this._dirty=true;
+      this.render();
+    }));
+    // Enlarged route map: clicking the inline map opens a modal
+    // reusing the already loaded points (no new history request).
+    // The view lives on the card, so sensor re-renders keep the
+    // modal open with its zoom and pan; gestures redraw only the
+    // modal SVG so pointer capture survives the move.
+    const dropFailedTiles=root=>root.querySelectorAll('.ve-trip-route-tile')
+      .forEach(tile=>tile.addEventListener('error',()=>tile.remove()));
+    this.shadowRoot.querySelectorAll('[data-trip-route-map]').forEach(button=>
+      button.addEventListener('click',()=>{
+        const blockId=button.dataset.tripRouteMap,start=Number(button.dataset.tripStart);
+        const block=this.config.blocks.find(item=>item.id===blockId);
+        const trip=block?this.tripByStart(block,start):undefined;
+        if(!block||!trip)return;
+        const key=tripRouteKey(blockId,tripRouteSource(tripOptions(block)),trip);
+        const points=this._tripRoutes?.get(key)?.points??[];
+        const layout=routeMapLayout(points,
+          {width:ROUTE_MAP_MODAL_WIDTH,height:ROUTE_MAP_MODAL_HEIGHT});
+        if(!layout)return;
+        this._tripRouteModal={blockId,start:trip.start,end:trip.end,
+          distance:trip.distance,distanceUnit:trip.distanceUnit,points,
+          view:{zoom:layout.zoom,center:layout.center}};
+        this._tripRouteModalFocus=true;
+        this._dirty=true;
+        this.render();
+      }));
+    const modalBackdrop=this.shadowRoot.querySelector?.('[data-trip-route-modal]');
+    if(modalBackdrop&&this._tripRouteModal){
+      const closeModal=()=>{
+        const blockId=this._tripRouteModal?.blockId;
+        this._tripRouteModal=undefined;
+        this._tripRouteModalReturnFocus=blockId;
+        this._dirty=true;
+        this.render();
+      };
+      modalBackdrop.addEventListener('click',event=>{
+        if(event.target===modalBackdrop)closeModal();
+      });
+      modalBackdrop.addEventListener('keydown',event=>{
+        if(event.key==='Escape'){event.preventDefault();closeModal();}
+      });
+      modalBackdrop.querySelector('[data-trip-route-close]')
+        ?.addEventListener('click',closeModal);
+      const mapHost=modalBackdrop.querySelector('[data-trip-route-modal-map]');
+      const applyView=view=>{
+        const modal=this._tripRouteModal;
+        if(!modal||!mapHost)return;
+        if(view.zoom===modal.view.zoom
+          &&Math.abs(view.center.x-modal.view.center.x)<1e-12
+          &&Math.abs(view.center.y-modal.view.center.y)<1e-12)return;
+        modal.view=view;
+        const svg=mapHost.querySelector('svg');
+        if(svg){
+          const holder=document.createElement('div');
+          holder.innerHTML=routeMapSvg(this,modal.points,view,
+            ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT);
+          svg.replaceWith(holder.firstElementChild);
+          dropFailedTiles(mapHost);
+        }
+        modalBackdrop.querySelectorAll('[data-trip-route-zoom]').forEach(button=>{
+          button.disabled=Number(button.dataset.tripRouteZoom)>0
+            ?view.zoom>=ROUTE_MAP_MAX_ZOOM:view.zoom<=ROUTE_MAP_MIN_ZOOM;
+        });
+      };
+      modalBackdrop.querySelectorAll('[data-trip-route-zoom]').forEach(button=>
+        button.addEventListener('click',()=>applyView(zoomRouteMapView(
+          this._tripRouteModal.view,Number(button.dataset.tripRouteZoom),
+          ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT))));
+      if(mapHost){
+        const anchorOf=event=>{
+          const rect=mapHost.getBoundingClientRect();
+          return {x:(event.clientX-rect.left)/rect.width*ROUTE_MAP_MODAL_WIDTH,
+            y:(event.clientY-rect.top)/rect.height*ROUTE_MAP_MODAL_HEIGHT,
+            scaleX:ROUTE_MAP_MODAL_WIDTH/rect.width,
+            scaleY:ROUTE_MAP_MODAL_HEIGHT/rect.height};
+        };
+        mapHost.addEventListener('wheel',event=>{
+          event.preventDefault();
+          applyView(zoomRouteMapView(this._tripRouteModal.view,
+            event.deltaY<0?1:-1,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT,
+            anchorOf(event)));
+        },{passive:false});
+        mapHost.addEventListener('dblclick',event=>{
+          event.preventDefault();
+          applyView(zoomRouteMapView(this._tripRouteModal.view,1,
+            ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT,anchorOf(event)));
+        });
+        // Drag to pan (mouse or one finger); two fingers pinch to
+        // zoom around their midpoint. Pointer capture on the host
+        // keeps the gesture even when the SVG is redrawn.
+        const pointers=new Map();
+        let gesture=null;
+        mapHost.addEventListener('pointerdown',event=>{
+          if(event.target.closest('[data-trip-route-zoom]'))return;
+          mapHost.setPointerCapture?.(event.pointerId);
+          pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+          const points=[...pointers.values()];
+          gesture={view:this._tripRouteModal.view,
+            x:event.clientX,y:event.clientY,
+            distance:points.length===2
+              ?Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y):0,
+            mid:points.length===2
+              ?{clientX:(points[0].x+points[1].x)/2,
+                clientY:(points[0].y+points[1].y)/2}:null};
+        });
+        mapHost.addEventListener('pointermove',event=>{
+          if(!pointers.has(event.pointerId)||!gesture)return;
+          pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+          const points=[...pointers.values()];
+          if(points.length===2&&gesture.distance>0){
+            const distance=Math.hypot(points[0].x-points[1].x,
+              points[0].y-points[1].y);
+            const mid={clientX:(points[0].x+points[1].x)/2,
+              clientY:(points[0].y+points[1].y)/2};
+            const anchor=anchorOf(mid);
+            const zoomed=zoomRouteMapView(gesture.view,
+              Math.round(Math.log2(distance/gesture.distance)),
+              ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT,anchor);
+            applyView(panRouteMapView(zoomed,
+              (mid.clientX-gesture.mid.clientX)*anchor.scaleX,
+              (mid.clientY-gesture.mid.clientY)*anchor.scaleY,
+              ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT));
+          }else if(points.length===1){
+            const anchor=anchorOf(event);
+            applyView(panRouteMapView(gesture.view,
+              (event.clientX-gesture.x)*anchor.scaleX,
+              (event.clientY-gesture.y)*anchor.scaleY,
+              ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT));
+          }
+        });
+        const endPointer=event=>{
+          pointers.delete(event.pointerId);
+          if(!pointers.size)gesture=null;
+          else{
+            // One finger left after a pinch: restart the drag from
+            // here so the map does not jump.
+            const [point]=pointers.values();
+            gesture={view:this._tripRouteModal.view,
+              x:point.x,y:point.y,distance:0,mid:null};
+          }
+        };
+        mapHost.addEventListener('pointerup',endPointer);
+        mapHost.addEventListener('pointercancel',endPointer);
+      }
+      if(this._tripRouteModalFocus){
+        this._tripRouteModalFocus=false;
+        modalBackdrop.querySelector('[data-trip-route-close]')?.focus();
+      }
+    }else if(this._tripRouteModalReturnFocus){
+      const blockId=this._tripRouteModalReturnFocus;
+      this._tripRouteModalReturnFocus=undefined;
+      this.shadowRoot.querySelector?.(
+        `[data-trip-route-map="${CSS.escape(blockId)}"]`)?.focus();
+    }
+    this.shadowRoot.querySelectorAll('[data-trip-day]').forEach(input=>{
+      const blockId=input.dataset.tripDay;
+      // Keep the half-typed date across sensor re-renders without
+      // applying it; only a complete chosen date takes effect.
+      input.addEventListener('input',()=>{
+        this._tripDayDrafts??=new Map();
+        this._tripDayDrafts.set(blockId,input.value);
+      });
+      input.addEventListener('change',()=>{
+        this._tripDaySelected??=new Map();
+        this._tripDayDrafts?.delete(blockId);
+        const window=validTripDay(input.value,this._hass?.config?.time_zone);
+        if(window)this._tripDaySelected.set(blockId,window.date);
+        else this._tripDaySelected.delete(blockId);
+        this._dirty=true;
+        this.render();
+      });
+    });
+    this.shadowRoot.querySelectorAll('[data-trip-day-clear]').forEach(button=>
+      button.addEventListener('click',()=>{
+        const blockId=button.dataset.tripDayClear;
+        const selected=this._tripDaySelected?.get(blockId);
+        this._tripDaySelected?.delete(blockId);
+        this._tripDayDrafts?.delete(blockId);
+        // Clearing also forgets a failed lookup, so choosing the same
+        // day again retries it once.
+        const block=this.config.blocks.find(item=>item.id===blockId);
+        if(block&&selected){
+          const key=tripDayCacheKey(block,selected,this._hass?.config?.time_zone);
+          if(this._tripDays?.get(key)?.error)this._tripDays.delete(key);
+        }
+        this._dirty=true;
+        this.render();
+      }));
     this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
       this._recentChargeLimits??=new Map();
       this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));
