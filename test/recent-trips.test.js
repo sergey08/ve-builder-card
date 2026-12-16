@@ -655,6 +655,13 @@ test('route map opens enlarged in a modal and closes back',()=>{
   assert.match(open,/data-trip-route-zoom="-1"/);
   assert.match(open,/aria-label="Acercar"/);
   assert.match(open,/aria-label="Alejar"/);
+  // Standard Home Assistant icons, not text glyphs.
+  assert.match(open,/<ha-icon icon="mdi:close"/);
+  assert.match(open,/<ha-icon icon="mdi:plus"/);
+  assert.match(open,/<ha-icon icon="mdi:minus"/);
+  assert.doesNotMatch(open,/>×<\/>/);
+  assert.match(open,/ve-trip-route-icon-button/);
+  assert.match(inline,/<ha-icon icon="mdi:map-marker-path"/);
   assert.match(open,new RegExp(
     `<svg viewBox="0 0 ${ROUTE_MAP_MODAL_WIDTH} ${ROUTE_MAP_MODAL_HEIGHT}"`));
   assert.match(open,/Inicio de la ruta/);

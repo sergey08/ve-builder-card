@@ -568,13 +568,13 @@ function renderTripRouteModal(card,block,date){
     <div class="ve-trip-route-dialog" role="dialog" aria-modal="true" aria-label="${escape(card.t('Mapa de la ruta del viaje'))}">
       <div class="ve-trip-route-dialog-head">
         <b>${escape(title)}</b>
-        <button type="button" class="ve-trip-route-close" data-trip-route-close aria-label="${escape(card.t('Cerrar'))}" title="${escape(card.t('Cerrar'))}">×</button>
+        <button type="button" class="ve-trip-route-icon-button ve-trip-route-close" data-trip-route-close aria-label="${escape(card.t('Cerrar'))}" title="${escape(card.t('Cerrar'))}"><ha-icon icon="mdi:close" aria-hidden="true"></ha-icon></button>
       </div>
       <div class="ve-trip-route-modal-map" data-trip-route-modal-map>
         ${routeMapSvg(card,modal.points,view,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT)}
         <div class="ve-trip-route-zoom">
-          <button type="button" data-trip-route-zoom="1" aria-label="${escape(card.t('Acercar'))}" title="${escape(card.t('Acercar'))}"${view.zoom>=ROUTE_MAP_MAX_ZOOM?' disabled':''}>+</button>
-          <button type="button" data-trip-route-zoom="-1" aria-label="${escape(card.t('Alejar'))}" title="${escape(card.t('Alejar'))}"${view.zoom<=ROUTE_MAP_MIN_ZOOM?' disabled':''}>−</button>
+          <button type="button" class="ve-trip-route-icon-button" data-trip-route-zoom="1" aria-label="${escape(card.t('Acercar'))}" title="${escape(card.t('Acercar'))}"${view.zoom>=ROUTE_MAP_MAX_ZOOM?' disabled':''}><ha-icon icon="mdi:plus" aria-hidden="true"></ha-icon></button>
+          <button type="button" class="ve-trip-route-icon-button" data-trip-route-zoom="-1" aria-label="${escape(card.t('Alejar'))}" title="${escape(card.t('Alejar'))}"${view.zoom<=ROUTE_MAP_MIN_ZOOM?' disabled':''}><ha-icon icon="mdi:minus" aria-hidden="true"></ha-icon></button>
         </div>
       </div>
       ${routeMapMeta(card)}
@@ -622,7 +622,7 @@ export function renderRecentTrips(card,block){
     const routeOpen=Boolean(tripRouteSource(tripOptions(block)))
       &&card._tripRouteOpen?.get(block.id)===trip.start;
     const routeButton=tripRouteSource(tripOptions(block))
-      ?`<button type="button" class="ve-trip-route-button" data-trip-route="${escape(block.id)}" data-trip-start="${trip.start}" aria-expanded="${routeOpen}">${escape(card.t(routeOpen?'Ocultar ruta':'Ver ruta'))}</button>`:'';
+      ?`<button type="button" class="ve-trip-route-button" data-trip-route="${escape(block.id)}" data-trip-start="${trip.start}" aria-expanded="${routeOpen}"><ha-icon icon="mdi:map-marker-path" aria-hidden="true"></ha-icon><span>${escape(card.t(routeOpen?'Ocultar ruta':'Ver ruta'))}</span></button>`:'';
     return `<li><div class="ve-trip-row"><div><b>${escape(date.format(trip.start))}</b>${details?`<small>${escape(details)}</small>`:''}${routeButton}</div><div class="ve-recent-amount"><b>${escape(consumption)}</b>${soc?`<small class="ve-trip-soc">${escape(soc)}</small>`:''}</div></div>${routeOpen?renderTripRoute(card,block,trip):''}</li>`;
   }).join('');
   const summary=tripOptions(block).show_summary===false?null
@@ -669,7 +669,8 @@ export function renderRecentTrips(card,block){
     .ve-recent-trips h3{font-size:1em}
     .ve-recent-trips li{padding:5px 0;border-bottom:1px solid var(--divider-color);list-style:none}
     .ve-trip-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
-    .ve-recent-trips .ve-trip-route-button{font:inherit;font-size:12px;color:var(--primary-color);background:transparent;border:1px solid var(--divider-color);border-radius:999px;padding:2px 10px;min-height:32px;margin-top:4px;cursor:pointer}
+    .ve-recent-trips .ve-trip-route-button{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:12px;color:var(--primary-color);background:transparent;border:1px solid var(--divider-color);border-radius:999px;padding:2px 10px;min-height:32px;margin-top:4px;cursor:pointer}
+    .ve-recent-trips .ve-trip-route-button ha-icon{--mdc-icon-size:16px;flex-shrink:0}
     .ve-recent-trips .ve-trip-route-button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
     .ve-trip-route{margin-top:6px}
     .ve-trip-route svg{display:block;width:100%;height:auto;border:1px solid var(--divider-color);border-radius:8px;background:var(--secondary-background-color)}
@@ -678,14 +679,14 @@ export function renderRecentTrips(card,block){
     .ve-trip-route-backdrop{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:12px;box-sizing:border-box;background:rgba(0,0,0,.55);overscroll-behavior:contain}
     .ve-trip-route-dialog{width:min(960px,100%);max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:12px;border:1px solid var(--divider-color);border-radius:14px;background:var(--card-background-color,var(--primary-background-color));color:var(--primary-text-color);box-shadow:0 12px 40px rgba(0,0,0,.45)}
     .ve-trip-route-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
-    .ve-trip-route-close{font:inherit;font-size:20px;line-height:1;width:40px;height:40px;flex-shrink:0;color:var(--primary-text-color);background:transparent;border:1px solid var(--divider-color);border-radius:999px;cursor:pointer}
-    .ve-trip-route-close:focus-visible,.ve-trip-route-zoom button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+    .ve-trip-route-icon-button{display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;flex-shrink:0;color:var(--primary-text-color);background:var(--card-background-color,var(--primary-background-color));border:1px solid var(--divider-color);border-radius:999px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+    .ve-trip-route-icon-button ha-icon{--mdc-icon-size:24px;pointer-events:none}
+    .ve-trip-route-icon-button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+    .ve-trip-route-icon-button:disabled{opacity:.45;cursor:default;box-shadow:none}
     .ve-trip-route-modal-map{position:relative;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
     .ve-trip-route-modal-map:active{cursor:grabbing}
     .ve-trip-route-modal-map svg{display:block;width:100%;height:auto;border:1px solid var(--divider-color);border-radius:8px;background:var(--secondary-background-color)}
     .ve-trip-route-zoom{position:absolute;inset-inline-end:8px;top:8px;display:flex;flex-direction:column;gap:6px}
-    .ve-trip-route-zoom button{font:inherit;font-size:18px;line-height:1;width:40px;height:40px;color:var(--primary-text-color);background:var(--card-background-color,var(--primary-background-color));border:1px solid var(--divider-color);border-radius:999px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.3)}
-    .ve-trip-route-zoom button:disabled{opacity:.45;cursor:default}
     .ve-trip-route-hint{margin:4px 0 0;color:var(--secondary-text-color);font-size:11px}
     .ve-trip-route-bg{fill:var(--secondary-background-color)}
     .ve-trip-route-casing{fill:none;stroke:#fff;stroke-opacity:.85;stroke-width:7;stroke-linejoin:round;stroke-linecap:round}

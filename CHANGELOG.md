@@ -4,7 +4,7 @@
 
 ### Enlarged route map with zoom
 
-Clicking a trip's inline route map now opens it enlarged in a dialog, fitted to the route, reusing the already loaded points without a new history request. Zoom with the +/− buttons, the mouse wheel, pinch or double-click — around the pointer — and drag to pan; OpenTopoMap tiles are recalculated for each zoom level (2–17, tile count still capped, failed tiles still dropped) and panning stops at the world edges. The dialog shows the trip date and distance, the start/end legend and the same attribution, keeps its view across sensor updates while open, and closes with the × button, Escape or a click outside, returning focus to the inline map. No configuration changes.
+Clicking a trip's inline route map now opens it enlarged in a dialog, fitted to the route, reusing the already loaded points without a new history request. Zoom with the +/− buttons, the mouse wheel, pinch or double-click — around the pointer — and drag to pan; OpenTopoMap tiles are recalculated for each zoom level (2–17, tile count still capped, failed tiles still dropped) and panning stops at the world edges. The dialog shows the trip date and distance, the start/end legend and the same attribution, keeps its view across sensor updates while open, and closes with the close button, Escape or a click outside, returning focus to the inline map. No configuration changes. The dialog controls use the standard Home Assistant icons (`mdi:close`, `mdi:plus`, `mdi:minus`) in round 44 px buttons, and the View/Hide route button gains a route icon.
 
 
 ### Search one day in Recent trips
@@ -19,7 +19,7 @@ Recent trips gains an optional per-trip route map. Configure the separate `latit
 
 ### Mapa de ruta ampliado con zoom
 
-Al hacer clic en el mapa de ruta en línea de un viaje se abre ahora ampliado en una ventana, ajustado a la ruta y reutilizando los puntos ya cargados sin una nueva petición de historial. Zoom con los botones +/−, la rueda del ratón, pellizco o doble clic —alrededor del puntero— y arrastre para desplazar; las teselas de OpenTopoMap se recalculan para cada nivel de zoom (2–17, con el mismo tope de teselas y retirada de las que fallen) y el desplazamiento se detiene en los bordes del mundo. La ventana muestra la fecha y la distancia del viaje, la leyenda de inicio/fin y la misma atribución, conserva su vista ante actualizaciones de sensores mientras está abierta y se cierra con el botón ×, Escape o un clic fuera, devolviendo el foco al mapa en línea. Sin cambios de configuración.
+Al hacer clic en el mapa de ruta en línea de un viaje se abre ahora ampliado en una ventana, ajustado a la ruta y reutilizando los puntos ya cargados sin una nueva petición de historial. Zoom con los botones +/−, la rueda del ratón, pellizco o doble clic —alrededor del puntero— y arrastre para desplazar; las teselas de OpenTopoMap se recalculan para cada nivel de zoom (2–17, con el mismo tope de teselas y retirada de las que fallen) y el desplazamiento se detiene en los bordes del mundo. La ventana muestra la fecha y la distancia del viaje, la leyenda de inicio/fin y la misma atribución, conserva su vista ante actualizaciones de sensores mientras está abierta y se cierra con el botón de cerrar, Escape o un clic fuera, devolviendo el foco al mapa en línea. Sin cambios de configuración. Los controles de la ventana usan los iconos estándar de Home Assistant (`mdi:close`, `mdi:plus`, `mdi:minus`) en botones redondos de 44 px, y el botón Ver/Ocultar ruta gana un icono de ruta.
 
 
 ### Buscar un día en Viajes recientes
