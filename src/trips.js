@@ -405,12 +405,17 @@ export function decimateRoutePoints(points,maxPoints=500){
   if(sampled.at(-1)!==list.at(-1))sampled.push(list.at(-1));
   return sampled;
 }
-// Web Mercator layout for an OpenStreetMap tile backdrop with an SVG
-// route on top. No map library, no API key: the tiles are plain
-// <image> elements inside the SVG, so when they cannot load (no
-// internet) the route still renders over the neutral background.
-// Zoom is the largest integer level whose bounds fit the viewport
-// with padding, capped so the tile count stays small.
+// Web Mercator layout for an OpenTopoMap tile backdrop with an SVG
+// route on top. No map library, no API key: OpenTopoMap allows
+// embedding its tiles (CC-BY-SA, attribution below, subdomains
+// a/b/c, zoom up to 17), unlike tile.openstreetmap.org, whose tile
+// usage policy blocks this use with 403s, and CARTO, whose basemaps
+// now need an API key. The tiles are plain <image> elements inside
+// the SVG, so when they cannot load (no internet, provider error)
+// each failed tile is removed and the route still renders over the
+// neutral background. Zoom is the largest integer level whose
+// bounds fit the viewport with padding, capped at the provider's
+// maximum and so the tile count stays small.
 export function routeMapLayout(points,options={}){
   const width=options.width??640,height=options.height??360,padding=options.padding??28;
   const list=(points??[]).filter(point=>Number.isFinite(point?.lat)&&Number.isFinite(point?.lon));
@@ -423,7 +428,7 @@ export function routeMapLayout(points,options={}){
   const minX=Math.min(...projected.map(p=>p.x)),maxX=Math.max(...projected.map(p=>p.x));
   const minY=Math.min(...projected.map(p=>p.y)),maxY=Math.max(...projected.map(p=>p.y));
   let zoom=2,tiles=[];
-  for(let candidate=18;candidate>=2;candidate--){
+  for(let candidate=17;candidate>=2;candidate--){
     const world=256*2**candidate;
     if((maxX-minX)*world>width-2*padding||(maxY-minY)*world>height-2*padding)continue;
     const originX=(minX+maxX)/2*world-width/2,originY=(minY+maxY)/2*world-height/2;
@@ -436,7 +441,7 @@ export function routeMapLayout(points,options={}){
     for(let ty=tileY0;ty<=tileY1;ty++)for(let tx=tileX0;tx<=tileX1;tx++){
       const wrapped=((tx%2**candidate)+2**candidate)%2**candidate;
       tiles.push({x:wrapped,y:ty,left:tx*256-originX,top:ty*256-originY,
-        url:`https://tile.openstreetmap.org/${candidate}/${wrapped}/${ty}.png`});
+        url:`https://${'abc'[(wrapped+ty)%3]}.tile.opentopomap.org/${candidate}/${wrapped}/${ty}.png`});
     }
     break;
   }
@@ -449,7 +454,7 @@ export function routeMapLayout(points,options={}){
     for(let ty=tileY0;ty<=tileY1;ty++)for(let tx=tileX0;tx<=tileX1;tx++){
       const wrapped=((tx%2**zoom)+2**zoom)%2**zoom;
       tiles.push({x:wrapped,y:ty,left:tx*256-originX,top:ty*256-originY,
-        url:`https://tile.openstreetmap.org/${zoom}/${wrapped}/${ty}.png`});
+        url:`https://${'abc'[(wrapped+ty)%3]}.tile.opentopomap.org/${zoom}/${wrapped}/${ty}.png`});
     }
   }
   const pixels=projected.map(p=>({x:p.x*world-originX,y:p.y*world-originY}));
@@ -467,7 +472,7 @@ function renderTripRoute(card,block,trip){
     return `<p class="ve-trip-route-status" role="status">${escape(card.t('Sin datos de ubicación para este viaje.'))}</p>`;
   const round=value=>Math.round(value*10)/10;
   const tiles=layout.tiles.map(tile=>
-    `<image href="${escape(tile.url)}" x="${round(tile.left)}" y="${round(tile.top)}" width="256" height="256" preserveAspectRatio="none"/>`).join('');
+    `<image class="ve-trip-route-tile" href="${escape(tile.url)}" x="${round(tile.left)}" y="${round(tile.top)}" width="256" height="256" preserveAspectRatio="none"/>`).join('');
   const line=layout.points.map(point=>`${round(point.x)},${round(point.y)}`).join(' ');
   return `<div class="ve-trip-route">
     <svg viewBox="0 0 ${layout.width} ${layout.height}" role="img" aria-label="${escape(card.t('Mapa de la ruta del viaje'))}">
@@ -480,7 +485,7 @@ function renderTripRoute(card,block,trip){
     </svg>
     <div class="ve-trip-route-meta">
       <span><i class="ve-trip-route-dot ve-trip-route-dot-start"></i>${escape(card.t('Inicio de la ruta'))} · <i class="ve-trip-route-dot ve-trip-route-dot-end"></i>${escape(card.t('Fin de la ruta'))}</span>
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+      <span>Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>, SRTM · Map style <a href="https://opentopomap.org" target="_blank" rel="noopener noreferrer">© OpenTopoMap</a> (CC-BY-SA)</span>
     </div>
   </div>`;
 }

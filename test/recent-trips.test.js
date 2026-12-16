@@ -496,7 +496,7 @@ test('route decimation keeps the shape and the endpoints',()=>{
   assert.deepEqual(decimateRoutePoints(many.slice(0,3),500),many.slice(0,3));
 });
 
-test('route map layout fits the route over OpenStreetMap tiles',()=>{
+test('route map layout fits the route over OpenTopoMap tiles',()=>{
   const points=[
     {lat:40.40,lon:-3.70,time:T},{lat:40.45,lon:-3.65,time:T+min},
     {lat:40.50,lon:-3.60,time:T+2*min}
@@ -505,7 +505,10 @@ test('route map layout fits the route over OpenStreetMap tiles',()=>{
   assert.ok(layout.zoom>=10&&layout.zoom<=16,layout.zoom);
   assert.ok(layout.tiles.length>=1&&layout.tiles.length<=30);
   for(const tile of layout.tiles)
-    assert.match(tile.url,new RegExp(`^https://tile\\.openstreetmap\\.org/${layout.zoom}/\\d+/\\d+\\.png$`));
+    assert.match(tile.url,new RegExp(`^https://[abc]\\.tile\\.opentopomap\\.org/${layout.zoom}/\\d+/\\d+\\.png$`));
+  // A street-level route never asks past the provider's zoom 17.
+  const close=routeMapLayout([{lat:40.4000,lon:-3.7000},{lat:40.4005,lon:-3.6995}]);
+  assert.ok(close.zoom<=17,close.zoom);
   for(const point of layout.points){
     assert.ok(point.x>=20&&point.x<=620,point.x);
     assert.ok(point.y>=20&&point.y<=340,point.y);
@@ -531,11 +534,11 @@ test('route button and map render only with a location entity',()=>{
     _recentTrips:new Map([['stats',{trips}]]),...extra});
   // Without location_entity the list is exactly as before.
   const plain=renderRecentTrips(card({}),block(options));
-  assert.doesNotMatch(plain,/Ver ruta|data-trip-route|tile\.openstreetmap/);
+  assert.doesNotMatch(plain,/Ver ruta|data-trip-route|tile\.opentopomap/);
   const closed=renderRecentTrips(card({}),block(withLocation));
   assert.match(closed,/data-trip-route="stats"/);
   assert.match(closed,/Ver ruta/);
-  assert.doesNotMatch(closed,/tile\.openstreetmap/);
+  assert.doesNotMatch(closed,/tile\.opentopomap/);
   // Open with cached points: tiles, route, markers and attribution.
   const points=routePointsFromHistory(routeRows(
     [180,40.40,-3.70],[182,40.45,-3.65],[185,40.50,-3.60]
@@ -547,11 +550,16 @@ test('route button and map render only with a location entity',()=>{
   assert.match(open,/Ocultar ruta/);
   assert.match(open,/aria-expanded="true"/);
   assert.match(open,/<svg viewBox="0 0 640 360"/);
-  assert.match(open,/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png/);
+  assert.match(open,/[abc]\.tile\.opentopomap\.org\/\d+\/\d+\/\d+\.png/);
+  assert.doesNotMatch(open,/tile\.openstreetmap\.org/);
+  // Tiles carry the class the card uses to drop failed tiles.
+  assert.match(open,/class="ve-trip-route-tile"/);
   assert.match(open,/ve-trip-route-line/);
   assert.match(open,/ve-trip-route-start/);
   assert.match(open,/ve-trip-route-end/);
   assert.match(open,/© OpenStreetMap contributors/);
+  assert.match(open,/© OpenTopoMap/);
+  assert.match(open,/CC-BY-SA/);
   // Loading, error and no-data states stay discreet.
   const state=entry=>renderRecentTrips(card({
     _tripRouteOpen:new Map([['stats',trip.start]]),
@@ -639,7 +647,7 @@ test('day picker renders the chosen day, its summary and route',()=>{
   assert.match(chosen,/data-trip-day-clear="stats"/);
   assert.match(chosen,/Últimos días/);
   assert.match(chosen,/value="2026-12-14"/);
-  assert.match(chosen,/tile\.openstreetmap\.org/);
+  assert.match(chosen,/tile\.opentopomap\.org/);
   assert.equal((chosen.match(/<li>/g)??[]).length,1);
   // Empty day and loading day stay discreet; a future selection falls
   // back to the recent list instead of looking anything up.

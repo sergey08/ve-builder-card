@@ -579,7 +579,7 @@ export class VEBuilderEditor extends HTMLElement {
         hint.textContent=this.t('Los viajes se reconstruyen del historial de Home Assistant: con sensor de marcha se usan los tramos en D/R hasta P; sin él, los incrementos del odómetro. La lista depende de cuánto historial conserve Recorder. El consumo solo se estima si indicas la capacidad útil.');
         tripsPanel.append(hint);
         const routeHint=document.createElement('p');routeHint.className='muted';
-        routeHint.textContent=this.t('Para el mapa de ruta de cada viaje («Ver ruta»), indica los sensores de latitud y longitud: Recorder guarda su historial numérico. Una entidad de ubicación (device_tracker) solo sirve si Recorder guarda sus atributos de latitud y longitud, algo que no hacen todas las integraciones (XPengTK, por ejemplo, no); si están los sensores, mandan ellos. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.');
+        routeHint.textContent=this.t('Para el mapa de ruta de cada viaje («Ver ruta»), indica los sensores de latitud y longitud: Recorder guarda su historial numérico. Una entidad de ubicación (device_tracker) solo sirve si Recorder guarda sus atributos de latitud y longitud, algo que no hacen todas las integraciones (XPengTK, por ejemplo, no); si están los sensores, mandan ellos. Las teselas del mapa se piden a OpenTopoMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.');
         tripsPanel.append(routeHint);
       }
     }else if(block.type==='expenses'){

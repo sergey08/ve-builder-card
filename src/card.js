@@ -1021,6 +1021,11 @@ export class VEBuilderCard extends HTMLElement {
         });
       });
     }
+    // A tile that fails to load (offline, provider error) is removed
+    // so the route stays readable over the neutral background instead
+    // of showing a broken or blocked image.
+    this.shadowRoot.querySelectorAll('.ve-trip-route-tile').forEach(tile=>
+      tile.addEventListener('error',()=>tile.remove()));
     this.shadowRoot.querySelectorAll('[data-trip-route]').forEach(button=>button.addEventListener('click',()=>{
       const blockId=button.dataset.tripRoute,start=Number(button.dataset.tripStart);
       this._tripRouteOpen??=new Map();

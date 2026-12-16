@@ -2721,7 +2721,7 @@ for(const [key,labels] of Object.entries({
   'Entidad de ubicación para rutas (opcional)':['Location entity for routes (optional)','Entidade de localização para rotas (opcional)','Entité de localisation pour les itinéraires (optionnel)','Standort-Entität für Routen (optional)','Entità di posizione per i percorsi (opzionale)','Locatie-entiteit voor routes (optioneel)'],
   'Sensor de latitud para rutas (opcional)':['Latitude sensor for routes (optional)','Sensor de latitude para rotas (opcional)','Capteur de latitude pour les itinéraires (optionnel)','Breitengrad-Sensor für Routen (optional)','Sensore di latitudine per i percorsi (opzionale)','Breedtegraadsensor voor routes (optioneel)'],
   'Sensor de longitud para rutas (opcional)':['Longitude sensor for routes (optional)','Sensor de longitude para rotas (opcional)','Capteur de longitude pour les itinéraires (optionnel)','Längengrad-Sensor für Routen (optional)','Sensore di longitudine per i percorsi (opzionale)','Lengtegraadsensor voor routes (optioneel)'],
-  'Para el mapa de ruta de cada viaje («Ver ruta»), indica los sensores de latitud y longitud: Recorder guarda su historial numérico. Una entidad de ubicación (device_tracker) solo sirve si Recorder guarda sus atributos de latitud y longitud, algo que no hacen todas las integraciones (XPengTK, por ejemplo, no); si están los sensores, mandan ellos. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.':['For each trip’s route map (“View route”), set the latitude and longitude sensors: Recorder keeps their numeric history. A location entity (device_tracker) only works if Recorder stores its latitude/longitude attributes, which not every integration does (XPengTK, for example, does not); when the sensors are set, they take priority. Map tiles are requested from OpenStreetMap, which receives the route area; offline, the route is drawn over a neutral background.','Para o mapa de rota de cada viagem («Ver rota»), indica os sensores de latitude e longitude: o Recorder guarda o seu histórico numérico. Uma entidade de localização (device_tracker) só serve se o Recorder guardar os seus atributos de latitude e longitude, o que nem todas as integrações fazem (a XPengTK, por exemplo, não); se os sensores estiverem definidos, são eles que mandam. Os mosaicos do mapa são pedidos ao OpenStreetMap, que recebe a zona da rota; sem ligação, a rota é desenhada sobre fundo neutro.','Pour la carte d’itinéraire de chaque trajet (« Voir l’itinéraire »), indique les capteurs de latitude et de longitude : Recorder conserve leur historique numérique. Une entité de localisation (device_tracker) ne sert que si Recorder conserve ses attributs de latitude et de longitude, ce que toutes les intégrations ne font pas (XPengTK, par exemple, non) ; si les capteurs sont définis, ils ont la priorité. Les tuiles de la carte sont demandées à OpenStreetMap, qui reçoit la zone de l’itinéraire ; hors ligne, l’itinéraire est dessiné sur un fond neutre.','Für die Routenkarte jeder Fahrt („Route anzeigen“) die Breiten- und Längengrad-Sensoren angeben: Recorder speichert ihren numerischen Verlauf. Eine Standort-Entität (device_tracker) funktioniert nur, wenn Recorder ihre Breiten- und Längengrad-Attribute speichert, was nicht jede Integration tut (XPengTK zum Beispiel nicht); sind die Sensoren gesetzt, haben sie Vorrang. Die Kartenkacheln werden von OpenStreetMap angefordert, das den Routenbereich erhält; offline wird die Route auf neutralem Hintergrund gezeichnet.','Per la mappa del percorso di ogni viaggio («Vedi percorso»), indica i sensori di latitudine e longitudine: Recorder conserva la loro cronologia numerica. Un’entità di posizione (device_tracker) serve solo se Recorder conserva i suoi attributi di latitudine e longitudine, cosa che non tutte le integrazioni fanno (XPengTK, ad esempio, no); se i sensori sono impostati, hanno la precedenza. Le tessere della mappa sono richieste a OpenStreetMap, che riceve la zona del percorso; offline, il percorso è disegnato su sfondo neutro.','Geef voor de routekaart van elke rit («Route bekijken») de breedte- en lengtegraadsensoren op: Recorder bewaart hun numerieke geschiedenis. Een locatie-entiteit (device_tracker) werkt alleen als Recorder de breedte- en lengtegraadattributen bewaart, wat niet elke integratie doet (XPengTK bijvoorbeeld niet); als de sensoren zijn ingesteld, hebben zij voorrang. Kaarttegels worden opgevraagd bij OpenStreetMap, dat het routegebied ontvangt; offline wordt de route op een neutrale achtergrond getekend.']
+  'Para el mapa de ruta de cada viaje («Ver ruta»), indica los sensores de latitud y longitud: Recorder guarda su historial numérico. Una entidad de ubicación (device_tracker) solo sirve si Recorder guarda sus atributos de latitud y longitud, algo que no hacen todas las integraciones (XPengTK, por ejemplo, no); si están los sensores, mandan ellos. Las teselas del mapa se piden a OpenTopoMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.':['For each trip’s route map (“View route”), set the latitude and longitude sensors: Recorder keeps their numeric history. A location entity (device_tracker) only works if Recorder stores its latitude/longitude attributes, which not every integration does (XPengTK, for example, does not); when the sensors are set, they take priority. Map tiles are requested from OpenTopoMap, which receives the route area; offline, the route is drawn over a neutral background.','Para o mapa de rota de cada viagem («Ver rota»), indica os sensores de latitude e longitude: o Recorder guarda o seu histórico numérico. Uma entidade de localização (device_tracker) só serve se o Recorder guardar os seus atributos de latitude e longitude, o que nem todas as integrações fazem (a XPengTK, por exemplo, não); se os sensores estiverem definidos, são eles que mandam. Os mosaicos do mapa são pedidos ao OpenTopoMap, que recebe a zona da rota; sem ligação, a rota é desenhada sobre fundo neutro.','Pour la carte d’itinéraire de chaque trajet (« Voir l’itinéraire »), indique les capteurs de latitude et de longitude : Recorder conserve leur historique numérique. Une entité de localisation (device_tracker) ne sert que si Recorder conserve ses attributs de latitude et de longitude, ce que toutes les intégrations ne font pas (XPengTK, par exemple, non) ; si les capteurs sont définis, ils ont la priorité. Les tuiles de la carte sont demandées à OpenTopoMap, qui reçoit la zone de l’itinéraire ; hors ligne, l’itinéraire est dessiné sur un fond neutre.','Für die Routenkarte jeder Fahrt („Route anzeigen“) die Breiten- und Längengrad-Sensoren angeben: Recorder speichert ihren numerischen Verlauf. Eine Standort-Entität (device_tracker) funktioniert nur, wenn Recorder ihre Breiten- und Längengrad-Attribute speichert, was nicht jede Integration tut (XPengTK zum Beispiel nicht); sind die Sensoren gesetzt, haben sie Vorrang. Die Kartenkacheln werden von OpenTopoMap angefordert, das den Routenbereich erhält; offline wird die Route auf neutralem Hintergrund gezeichnet.','Per la mappa del percorso di ogni viaggio («Vedi percorso»), indica i sensori di latitudine e longitudine: Recorder conserva la loro cronologia numerica. Un’entità di posizione (device_tracker) serve solo se Recorder conserva i suoi attributi di latitudine e longitudine, cosa che non tutte le integrazioni fanno (XPengTK, ad esempio, no); se i sensori sono impostati, hanno la precedenza. Le tessere della mappa sono richieste a OpenTopoMap, che riceve la zona del percorso; offline, il percorso è disegnato su sfondo neutro.','Geef voor de routekaart van elke rit («Route bekijken») de breedte- en lengtegraadsensoren op: Recorder bewaart hun numerieke geschiedenis. Een locatie-entiteit (device_tracker) werkt alleen als Recorder de breedte- en lengtegraadattributen bewaart, wat niet elke integratie doet (XPengTK bijvoorbeeld niet); als de sensoren zijn ingesteld, hebben zij voorrang. Kaarttegels worden opgevraagd bij OpenTopoMap, dat het routegebied ontvangt; offline wordt de route op een neutrale achtergrond getekend.']
 })){
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
@@ -2738,7 +2738,7 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.17.0-beta.3';
+const VERSION = '1.17.0-beta.4';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -4019,7 +4019,7 @@ class VEBuilderEditor extends HTMLElement {
         hint.textContent=this.t('Los viajes se reconstruyen del historial de Home Assistant: con sensor de marcha se usan los tramos en D/R hasta P; sin él, los incrementos del odómetro. La lista depende de cuánto historial conserve Recorder. El consumo solo se estima si indicas la capacidad útil.');
         tripsPanel.append(hint);
         const routeHint=document.createElement('p');routeHint.className='muted';
-        routeHint.textContent=this.t('Para el mapa de ruta de cada viaje («Ver ruta»), indica los sensores de latitud y longitud: Recorder guarda su historial numérico. Una entidad de ubicación (device_tracker) solo sirve si Recorder guarda sus atributos de latitud y longitud, algo que no hacen todas las integraciones (XPengTK, por ejemplo, no); si están los sensores, mandan ellos. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.');
+        routeHint.textContent=this.t('Para el mapa de ruta de cada viaje («Ver ruta»), indica los sensores de latitud y longitud: Recorder guarda su historial numérico. Una entidad de ubicación (device_tracker) solo sirve si Recorder guarda sus atributos de latitud y longitud, algo que no hacen todas las integraciones (XPengTK, por ejemplo, no); si están los sensores, mandan ellos. Las teselas del mapa se piden a OpenTopoMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.');
         tripsPanel.append(routeHint);
       }
     }else if(block.type==='expenses'){
@@ -5049,12 +5049,17 @@ function decimateRoutePoints(points,maxPoints=500){
   if(sampled.at(-1)!==list.at(-1))sampled.push(list.at(-1));
   return sampled;
 }
-// Web Mercator layout for an OpenStreetMap tile backdrop with an SVG
-// route on top. No map library, no API key: the tiles are plain
-// <image> elements inside the SVG, so when they cannot load (no
-// internet) the route still renders over the neutral background.
-// Zoom is the largest integer level whose bounds fit the viewport
-// with padding, capped so the tile count stays small.
+// Web Mercator layout for an OpenTopoMap tile backdrop with an SVG
+// route on top. No map library, no API key: OpenTopoMap allows
+// embedding its tiles (CC-BY-SA, attribution below, subdomains
+// a/b/c, zoom up to 17), unlike tile.openstreetmap.org, whose tile
+// usage policy blocks this use with 403s, and CARTO, whose basemaps
+// now need an API key. The tiles are plain <image> elements inside
+// the SVG, so when they cannot load (no internet, provider error)
+// each failed tile is removed and the route still renders over the
+// neutral background. Zoom is the largest integer level whose
+// bounds fit the viewport with padding, capped at the provider's
+// maximum and so the tile count stays small.
 function routeMapLayout(points,options={}){
   const width=options.width??640,height=options.height??360,padding=options.padding??28;
   const list=(points??[]).filter(point=>Number.isFinite(point?.lat)&&Number.isFinite(point?.lon));
@@ -5067,7 +5072,7 @@ function routeMapLayout(points,options={}){
   const minX=Math.min(...projected.map(p=>p.x)),maxX=Math.max(...projected.map(p=>p.x));
   const minY=Math.min(...projected.map(p=>p.y)),maxY=Math.max(...projected.map(p=>p.y));
   let zoom=2,tiles=[];
-  for(let candidate=18;candidate>=2;candidate--){
+  for(let candidate=17;candidate>=2;candidate--){
     const world=256*2**candidate;
     if((maxX-minX)*world>width-2*padding||(maxY-minY)*world>height-2*padding)continue;
     const originX=(minX+maxX)/2*world-width/2,originY=(minY+maxY)/2*world-height/2;
@@ -5080,7 +5085,7 @@ function routeMapLayout(points,options={}){
     for(let ty=tileY0;ty<=tileY1;ty++)for(let tx=tileX0;tx<=tileX1;tx++){
       const wrapped=((tx%2**candidate)+2**candidate)%2**candidate;
       tiles.push({x:wrapped,y:ty,left:tx*256-originX,top:ty*256-originY,
-        url:`https://tile.openstreetmap.org/${candidate}/${wrapped}/${ty}.png`});
+        url:`https://${'abc'[(wrapped+ty)%3]}.tile.opentopomap.org/${candidate}/${wrapped}/${ty}.png`});
     }
     break;
   }
@@ -5093,7 +5098,7 @@ function routeMapLayout(points,options={}){
     for(let ty=tileY0;ty<=tileY1;ty++)for(let tx=tileX0;tx<=tileX1;tx++){
       const wrapped=((tx%2**zoom)+2**zoom)%2**zoom;
       tiles.push({x:wrapped,y:ty,left:tx*256-originX,top:ty*256-originY,
-        url:`https://tile.openstreetmap.org/${zoom}/${wrapped}/${ty}.png`});
+        url:`https://${'abc'[(wrapped+ty)%3]}.tile.opentopomap.org/${zoom}/${wrapped}/${ty}.png`});
     }
   }
   const pixels=projected.map(p=>({x:p.x*world-originX,y:p.y*world-originY}));
@@ -5111,7 +5116,7 @@ function renderTripRoute(card,block,trip){
     return `<p class="ve-trip-route-status" role="status">${escape(card.t('Sin datos de ubicación para este viaje.'))}</p>`;
   const round=value=>Math.round(value*10)/10;
   const tiles=layout.tiles.map(tile=>
-    `<image href="${escape(tile.url)}" x="${round(tile.left)}" y="${round(tile.top)}" width="256" height="256" preserveAspectRatio="none"/>`).join('');
+    `<image class="ve-trip-route-tile" href="${escape(tile.url)}" x="${round(tile.left)}" y="${round(tile.top)}" width="256" height="256" preserveAspectRatio="none"/>`).join('');
   const line=layout.points.map(point=>`${round(point.x)},${round(point.y)}`).join(' ');
   return `<div class="ve-trip-route">
     <svg viewBox="0 0 ${layout.width} ${layout.height}" role="img" aria-label="${escape(card.t('Mapa de la ruta del viaje'))}">
@@ -5124,7 +5129,7 @@ function renderTripRoute(card,block,trip){
     </svg>
     <div class="ve-trip-route-meta">
       <span><i class="ve-trip-route-dot ve-trip-route-dot-start"></i>${escape(card.t('Inicio de la ruta'))} · <i class="ve-trip-route-dot ve-trip-route-dot-end"></i>${escape(card.t('Fin de la ruta'))}</span>
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+      <span>Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>, SRTM · Map style <a href="https://opentopomap.org" target="_blank" rel="noopener noreferrer">© OpenTopoMap</a> (CC-BY-SA)</span>
     </div>
   </div>`;
 }
@@ -6305,6 +6310,11 @@ class VEBuilderCard extends HTMLElement {
         });
       });
     }
+    // A tile that fails to load (offline, provider error) is removed
+    // so the route stays readable over the neutral background instead
+    // of showing a broken or blocked image.
+    this.shadowRoot.querySelectorAll('.ve-trip-route-tile').forEach(tile=>
+      tile.addEventListener('error',()=>tile.remove()));
     this.shadowRoot.querySelectorAll('[data-trip-route]').forEach(button=>button.addEventListener('click',()=>{
       const blockId=button.dataset.tripRoute,start=Number(button.dataset.tripStart);
       this._tripRouteOpen??=new Map();
