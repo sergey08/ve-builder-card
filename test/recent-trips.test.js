@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
-import {tripsEnabled,tripCount,tripDays,tripSummaryDays,tripsSummary,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,routeMapLayout} from '../src/trips.js';
+import {tripsEnabled,tripCount,tripDays,tripSummaryDays,tripsSummary,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,routeMapLayout,tripDayPickerEnabled,tripDayWindow,validTripDay,tripsForDay,tripsDaySummary,tripDayCacheKey,tripLocalDate} from '../src/trips.js';
 import {translate,missingTranslations} from '../src/i18n.js';
 import {exportCard,inspectCardImport} from '../src/transfer.js';
 
@@ -158,12 +158,13 @@ test('rendered list honours count and reports empty or loading states',()=>{
 });
 
 test('trips configuration survives export and clears entities when sharing',()=>{
-  const config={blocks:[{id:'stats',type:'statistics',statistics:{trips:{...options,show_summary:false,summary_days:30,location_entity:'device_tracker.car',latitude_entity:'sensor.latitude_car',longitude_entity:'sensor.longitude_car'}}}]};
+  const config={blocks:[{id:'stats',type:'statistics',statistics:{trips:{...options,show_summary:false,summary_days:30,show_day_picker:false,location_entity:'device_tracker.car',latitude_entity:'sensor.latitude_car',longitude_entity:'sensor.longitude_car'}}}]};
   const {config:imported}=inspectCardImport(exportCard(config));
   assert.equal(imported.blocks[0].statistics.trips.odometer_entity,'sensor.odometer');
   assert.equal(imported.blocks[0].statistics.trips.usable_battery_kwh,87.5);
   assert.equal(imported.blocks[0].statistics.trips.show_summary,false);
   assert.equal(imported.blocks[0].statistics.trips.summary_days,30);
+  assert.equal(imported.blocks[0].statistics.trips.show_day_picker,false);
   assert.equal(imported.blocks[0].statistics.trips.location_entity,'device_tracker.car');
   assert.equal(imported.blocks[0].statistics.trips.latitude_entity,'sensor.latitude_car');
   assert.equal(imported.blocks[0].statistics.trips.longitude_entity,'sensor.longitude_car');
@@ -186,7 +187,8 @@ test('trip strings are translated in every supported language',()=>{
     'Ver ruta','Ocultar ruta','Cargando ruta…','Ruta no disponible.',
     'Sin datos de ubicación para este viaje.','Mapa de la ruta del viaje',
     'Inicio de la ruta','Fin de la ruta','Entidad de ubicación para rutas (opcional)',
-    'Sensor de latitud para rutas (opcional)','Sensor de longitud para rutas (opcional)'];
+    'Sensor de latitud para rutas (opcional)','Sensor de longitud para rutas (opcional)','Buscar un día','Últimos días',
+    'No hay viajes en este día.','Resumen del día','Mostrar selector de día'];
   // A Portuguese cognate is legitimately identical to Spanish.
   const identical={pt:['Sensor de marcha (opcional)'],it:['Consumo medio']};
   for(const lang of ['en','pt','fr','de','it','nl'])
@@ -559,4 +561,178 @@ test('route button and map render only with a location entity',()=>{
   assert.match(state({error:true}),/Ruta no disponible\./);
   assert.match(state({points:[{lat:40,lon:-3,time:T}]}),
     /Sin datos de ubicación para este viaje\./);
+});
+
+test('a calendar day is bounded in the Home Assistant time zone',()=>{
+  const madrid=tripDayWindow('2026-12-14','Europe/Madrid');
+  assert.equal(new Date(madrid.start).toISOString(),'2026-12-13T23:00:00.000Z');
+  assert.equal(new Date(madrid.end).toISOString(),'2026-12-14T23:00:00.000Z');
+  // DST spring-forward day has 23 hours, fall-back day 25.
+  const spring=tripDayWindow('2026-03-29','Europe/Madrid');
+  assert.equal(spring.end-spring.start,23*3600000);
+  const autumn=tripDayWindow('2026-10-25','Europe/Madrid');
+  assert.equal(autumn.end-autumn.start,25*3600000);
+  // A trip belongs to the day it started, in that zone: 23:30 UTC is
+  // already the next day in Madrid.
+  const late={start:Date.parse('2026-12-14T23:30:00Z'),distance:5,distanceUnit:'km'};
+  const early={start:Date.parse('2026-12-14T10:00:00Z'),distance:9,distanceUnit:'km'};
+  assert.deepEqual(tripsForDay([late,early],madrid),[early]);
+  assert.deepEqual(tripsForDay([late,early],
+    tripDayWindow('2026-12-15','Europe/Madrid')),[late]);
+  // Invalid and future dates are rejected.
+  const now=Date.parse('2026-12-16T12:00:00Z');
+  assert.equal(validTripDay('2026-12-17','Europe/Madrid',now),null);
+  assert.equal(validTripDay('2026-02-30','Europe/Madrid',now),null);
+  assert.equal(validTripDay('14/12/2026','Europe/Madrid',now),null);
+  assert.equal(validTripDay('','Europe/Madrid',now),null);
+  assert.equal(validTripDay('2026-12-16','Europe/Madrid',now).date,'2026-12-16');
+  assert.equal(tripLocalDate(now,'Europe/Madrid'),'2026-12-16');
+  // Day summary reuses the weighted calculation.
+  const summary=tripsDaySummary([
+    {start:madrid.start+3600000,distance:100,consumption:10,distanceUnit:'km'},
+    {start:madrid.start+7200000,distance:50,consumption:20,distanceUnit:'km'},
+    {start:madrid.start+10800000,distance:50,distanceUnit:'km'}
+  ]);
+  assert.equal(summary.count,3);
+  assert.equal(summary.distance,200);
+  assert.ok(Math.abs(summary.consumption-2000/150)<1e-9);
+  assert.equal(summary.longest.distance,100);
+  assert.equal(tripsDaySummary([]),null);
+  assert.equal(tripDayPickerEnabled({statistics:{trips:{}}}),true);
+  assert.equal(tripDayPickerEnabled({statistics:{trips:{show_day_picker:false}}}),false);
+});
+
+test('day picker renders the chosen day, its summary and route',()=>{
+  const window=tripDayWindow('2026-12-14','Europe/Madrid');
+  const dayTrip={start:window.start+10*3600000,end:window.start+10*3600000+37*min,
+    distance:31,distanceUnit:'km',movingMinutes:37,maxSpeed:132,speedUnit:'km/h',
+    socStart:44,socEnd:37,consumption:19.8};
+  const recentTrip={...dayTrip,start:Date.now()-3600000,distance:3};
+  const block=patch=>({id:'stats',type:'statistics',statistics:{trips:
+    {...options,location_entity:'device_tracker.car',...patch}}});
+  const card=extra=>({lang:'es',_hass:{config:{time_zone:'Europe/Madrid'}},
+    t:value=>translate(value,'es'),
+    _recentTrips:new Map([['stats',{trips:[recentTrip]}]]),...extra});
+  // Default: picker present, capped at today in the HA zone, no clear
+  // button until a day is chosen. Opt-out removes it entirely.
+  const plain=renderRecentTrips(card({}),block({}));
+  assert.match(plain,/Buscar un día/);
+  assert.match(plain,new RegExp(`data-trip-day="stats" max="${tripLocalDate(Date.now(),'Europe/Madrid')}"`));
+  assert.doesNotMatch(plain,/data-trip-day-clear/);
+  assert.doesNotMatch(renderRecentTrips(card({}),block({show_day_picker:false})),
+    /data-trip-day/);
+  // Chosen day: only that day's trips, its summary, clear button and
+  // the route map still working from the cached points.
+  const points=[{lat:40.40,lon:-3.70,time:dayTrip.start},
+    {lat:40.45,lon:-3.65,time:dayTrip.start+10*min},
+    {lat:40.50,lon:-3.60,time:dayTrip.end}];
+  const chosen=renderRecentTrips(card({
+    _tripDaySelected:new Map([['stats','2026-12-14']]),
+    _tripDays:new Map([[tripDayCacheKey(block({}),'2026-12-14','Europe/Madrid'),
+      {trips:[dayTrip]}]]),
+    _tripRouteOpen:new Map([['stats',dayTrip.start]]),
+    _tripRoutes:new Map([[tripRouteKey('stats','device_tracker.car',dayTrip),{points}]])
+  }),block({}));
+  assert.match(chosen,/Resumen del día/);
+  assert.match(chosen,/31,0 km/);
+  assert.match(chosen,/19,8 kWh\/100 km/);
+  assert.match(chosen,/data-trip-day-clear="stats"/);
+  assert.match(chosen,/Últimos días/);
+  assert.match(chosen,/value="2026-12-14"/);
+  assert.match(chosen,/tile\.openstreetmap\.org/);
+  assert.equal((chosen.match(/<li>/g)??[]).length,1);
+  // Empty day and loading day stay discreet; a future selection falls
+  // back to the recent list instead of looking anything up.
+  const empty=renderRecentTrips(card({
+    _tripDaySelected:new Map([['stats','2026-12-14']]),
+    _tripDays:new Map([[tripDayCacheKey(block({}),'2026-12-14','Europe/Madrid'),
+      {trips:[]}]])
+  }),block({}));
+  assert.match(empty,/No hay viajes en este día\./);
+  assert.doesNotMatch(empty,/class="ve-trip-summary"/);
+  const loading=renderRecentTrips(card({
+    _tripDaySelected:new Map([['stats','2026-12-14']])
+  }),block({}));
+  assert.match(loading,/Cargando viajes…/);
+  const future=renderRecentTrips(card({
+    _tripDaySelected:new Map([['stats','2999-01-01']])
+  }),block({}));
+  assert.doesNotMatch(future,/Resumen del día|No hay viajes en este día/);
+  assert.match(future,/3,0 km/);
+});
+
+test('day lookup reuses loaded history, caches older days and clears back',async()=>{
+  execFileSync(process.execPath,['scripts/build.mjs']);
+  const registry=new Map();
+  class Element{attachShadow(){
+    this.shadowRoot={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[]};
+  }}
+  vm.runInNewContext(readFileSync('dist/ve-builder-card.js','utf8'),
+    {HTMLElement:Element,customElements:{get:k=>registry.get(k),define:(k,v)=>registry.set(k,v)},
+     window:{},console:{info(){}},structuredClone});
+  const Card=registry.get('ve-builder-card');
+  const card=new Card();
+  card.setConfig({title:'Test',blocks:[{id:'stats',type:'statistics',
+    statistics:{trips:{...options,days:2}}}]});
+  const zone='Europe/Madrid';
+  const today=tripLocalDate(Date.now(),zone);
+  const shiftDay=(date,days)=>{
+    const base=new Date(date+'T12:00:00Z');
+    base.setUTCDate(base.getUTCDate()+days);
+    return base.toISOString().slice(0,10);
+  };
+  const yesterday=shiftDay(today,-1),older=shiftDay(today,-20);
+  const dayHistory=date=>{
+    const start=tripDayWindow(date,zone).start+10*3600000;
+    const at=(offset,state)=>({s:String(state),lu:(start+offset*min)/1000});
+    return {
+      'sensor.shift':[at(0,'P'),at(1,'D'),at(38,'P')],
+      'sensor.odometer':[at(0,22000),at(38,22031)],
+      'sensor.soc':[at(0,44),at(38,37)],
+      'sensor.speed':[at(2,50),at(20,130),at(37,0)]
+    };
+  };
+  let calls=0;
+  const hass=value=>({language:'es',config:{time_zone:zone},
+    states:Object.fromEntries(['sensor.odometer','sensor.soc','sensor.speed','sensor.shift']
+      .map(id=>[id,{state:value,attributes:{unit_of_measurement:'km'}}])),
+    callWS:async request=>{
+      calls++;
+      const start=Date.parse(request.start_time);
+      // The recent window covers yesterday; the older day is fetched
+      // from its own local midnight.
+      if(start===tripDayWindow(older,zone).start)return dayHistory(older);
+      return dayHistory(yesterday);
+    }});
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  card.hass=hass('22079');
+  await tick();await tick();
+  assert.equal(calls,1);
+  // Yesterday is inside the loaded 2 days: filtered, no new request.
+  card._tripDaySelected=new Map([['stats',yesterday]]);
+  card._dirty=true;card.render();
+  await tick();
+  assert.equal(calls,1);
+  assert.match(card.shadowRoot.innerHTML,/Resumen del día/);
+  assert.match(card.shadowRoot.innerHTML,/31,0 km/);
+  // An older day is fetched once and then cached across updates.
+  card._tripDaySelected.set('stats',older);
+  card._dirty=true;card.render();
+  await tick();await tick();
+  assert.equal(calls,2);
+  assert.match(card.shadowRoot.innerHTML,/Resumen del día/);
+  card.hass=hass('22080');
+  card.hass=hass('22081');
+  await tick();
+  assert.equal(calls,2);
+  // Clearing returns to the last-days list and its period summary.
+  card._tripDaySelected.delete('stats');
+  card._dirty=true;card.render();
+  assert.doesNotMatch(card.shadowRoot.innerHTML,/Resumen del día/);
+  assert.match(card.shadowRoot.innerHTML,/Resumen · últimos 2 días/);
+  // Choosing the cached older day again still asks nothing.
+  card._tripDaySelected.set('stats',older);
+  card._dirty=true;card.render();
+  await tick();
+  assert.equal(calls,2);
 });

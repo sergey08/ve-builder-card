@@ -4,7 +4,7 @@ import {escape,format,number} from './core.js';
 // block.statistics.trips = {enabled, odometer_entity, soc_entity,
 // speed_entity, shift_entity, latitude_entity, longitude_entity,
 // location_entity, count, days, usable_battery_kwh, show_summary,
-// summary_days}. The optional route entities add a per-trip route
+// summary_days, show_day_picker}. The optional route entities add a per-trip route
 // map: separate latitude/longitude sensors are preferred, because
 // Recorder keeps their numeric state history, while a
 // device_tracker's latitude/longitude attributes are not recorded
@@ -13,7 +13,10 @@ import {escape,format,number} from './core.js';
 // positions at all). location_entity remains as a fallback for
 // trackers whose attributes do reach Recorder. The summary (last `summary_days`,
 // 7 by default, or fewer when `days` is smaller) is shown unless
-// show_summary is false.
+// show_summary is false. Unless show_day_picker is false, the section
+// also offers a date picker to look at one calendar day (in the Home
+// Assistant time zone) instead of the last configured days; the chosen
+// day is view state only and is never saved in the configuration.
 // Integrations rarely expose trip entities, so trips are rebuilt from
 // Recorder history: gear D/R -> P segments when a shift entity is
 // configured, otherwise odometer increments separated by idle gaps.
@@ -51,12 +54,15 @@ export function tripsSummary(trips,days=7,now=Date.now()){
   const period=Math.max(1,Math.min(30,Math.round(number(days)??7)));
   const cutoff=now-period*86400000;
   const inPeriod=(trips??[]).filter(trip=>trip.start>=cutoff&&trip.start<=now);
+  return summarizeTrips(inPeriod,period);
+}
+function summarizeTrips(inPeriod,days){
   if(!inPeriod.length)return null;
   const withDistance=inPeriod.filter(trip=>trip.distance>0);
   const withConsumption=withDistance.filter(trip=>Number.isFinite(trip.consumption));
   const consumptionDistance=withConsumption.reduce((sum,trip)=>sum+trip.distance,0);
   return {
-    days:period,
+    days,
     count:inPeriod.length,
     distance:withDistance.length
       ?withDistance.reduce((sum,trip)=>sum+trip.distance,0):undefined,
@@ -67,6 +73,72 @@ export function tripsSummary(trips,days=7,now=Date.now()){
     longest:withDistance.length
       ?withDistance.reduce((best,trip)=>trip.distance>best.distance?trip:best):undefined
   };
+}
+
+// --- One calendar day ------------------------------------------------
+// The day picker looks at a single calendar day in the Home Assistant
+// time zone. A trip belongs to the day it started, the same rule the
+// list and the period summary already use.
+export function tripDayPickerEnabled(block){
+  return tripOptions(block).show_day_picker!==false;
+}
+const tripDayParts=(time,timeZone)=>new Intl.DateTimeFormat('en-CA',{
+  timeZone,year:'numeric',month:'2-digit',day:'2-digit',
+  hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+}).formatToParts(new Date(time)).reduce((out,part)=>({...out,[part.type]:part.value}),{});
+export function tripLocalDate(time=Date.now(),timeZone){
+  const parts=tripDayParts(time,timeZone);
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+// Midnight at the start of a YYYY-MM-DD date in `timeZone`, as a UTC
+// timestamp. The offset is derived from the zone itself and refined
+// once, which also lands correctly on DST transition days.
+function tripDayStart(year,month,day,timeZone){
+  let guess=Date.UTC(year,month-1,day);
+  for(let attempt=0;attempt<3;attempt++){
+    const parts=tripDayParts(guess,timeZone);
+    const asUtc=Date.UTC(+parts.year,+parts.month-1,+parts.day,
+      +parts.hour,+parts.minute,+parts.second);
+    const next=Date.UTC(year,month-1,day)-(asUtc-guess);
+    if(next===guess)break;
+    guess=next;
+  }
+  return guess;
+}
+export function tripDayWindow(value,timeZone){
+  const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value??''));
+  if(!match)return null;
+  const [,year,month,day]=match.map(Number);
+  const check=new Date(Date.UTC(year,month-1,day));
+  if(check.getUTCFullYear()!==year||check.getUTCMonth()!==month-1
+    ||check.getUTCDate()!==day)return null;
+  const start=tripDayStart(year,month,day,timeZone);
+  const next=new Date(Date.UTC(year,month-1,day+1));
+  const end=tripDayStart(next.getUTCFullYear(),next.getUTCMonth()+1,
+    next.getUTCDate(),timeZone);
+  return {date:value,start,end};
+}
+// A picker value is only accepted when it is a real date that is not
+// in the future in the Home Assistant time zone.
+export function validTripDay(value,timeZone,now=Date.now()){
+  const window=tripDayWindow(value,timeZone);
+  if(!window||value>tripLocalDate(now,timeZone))return null;
+  return window;
+}
+export function tripsForDay(trips,window){
+  if(!window)return [];
+  return (trips??[]).filter(trip=>trip.start>=window.start&&trip.start<window.end);
+}
+export function tripsDaySummary(trips){
+  return summarizeTrips(trips??[],1);
+}
+// Cache identity for one looked-up day: the day, the zone and every
+// configuration value that changes the rebuilt trips.
+export function tripDayCacheKey(block,date,timeZone){
+  const options=tripOptions(block);
+  return JSON.stringify([block.id,date,timeZone??'',
+    options.odometer_entity,options.soc_entity,options.speed_entity,
+    options.shift_entity,options.usable_battery_kwh]);
 }
 
 const tripReadings=rows=>(rows??[]).map(row=>{
@@ -422,7 +494,15 @@ export function renderRecentTrips(card,block){
   const entry=card._recentTrips?.get(block.id);
   const timeZone=card._hass?.config?.time_zone;
   const date=new Intl.DateTimeFormat(card.lang,{timeZone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-  const trips=(entry?.trips??[]).slice(0,tripCount(block));
+  // One chosen calendar day replaces the last-days list; the choice
+  // is view state on the card, never part of the configuration.
+  const dayPicker=tripDayPickerEnabled(block);
+  const selected=dayPicker?card._tripDaySelected?.get(block.id):undefined;
+  const dayWindow=selected?validTripDay(selected,timeZone):null;
+  const dayEntry=dayWindow
+    ?card._tripDays?.get(tripDayCacheKey(block,dayWindow.date,timeZone)):undefined;
+  const trips=dayWindow?(dayEntry?.trips??[])
+    :(entry?.trips??[]).slice(0,tripCount(block));
   const pct=value=>format(value,Number.isInteger(value)?0:1,card.lang)+' %';
   // Same structure and palette as Recent charges: bold date on the
   // left with a muted detail line under it, main figure on the right
@@ -447,11 +527,14 @@ export function renderRecentTrips(card,block){
       ?`<button type="button" class="ve-trip-route-button" data-trip-route="${escape(block.id)}" data-trip-start="${trip.start}" aria-expanded="${routeOpen}">${escape(card.t(routeOpen?'Ocultar ruta':'Ver ruta'))}</button>`:'';
     return `<li><div class="ve-trip-row"><div><b>${escape(date.format(trip.start))}</b>${details?`<small>${escape(details)}</small>`:''}${routeButton}</div><div class="ve-recent-amount"><b>${escape(consumption)}</b>${soc?`<small class="ve-trip-soc">${escape(soc)}</small>`:''}</div></div>${routeOpen?renderTripRoute(card,block,trip):''}</li>`;
   }).join('');
-  const summary=tripOptions(block).show_summary===false
-    ?null:tripsSummary(entry?.trips??[],tripSummaryDays(block));
+  const summary=tripOptions(block).show_summary===false?null
+    :dayWindow?tripsDaySummary(trips)
+    :tripsSummary(entry?.trips??[],tripSummaryDays(block));
   const shortDate=new Intl.DateTimeFormat(card.lang,{timeZone,weekday:'short',day:'numeric',month:'short'});
+  const dayDate=new Intl.DateTimeFormat(card.lang,{timeZone,weekday:'short',day:'numeric',month:'short',year:'numeric'});
   const summaryTitle=summary
-    ?(summary.days===1?card.t('Resumen · último día')
+    ?(dayWindow?card.t('Resumen del día')+' · '+dayDate.format(dayWindow.start)
+      :summary.days===1?card.t('Resumen · último día')
       :card.t('Resumen · últimos {days} días').replace('{days}',format(summary.days,0,card.lang))):'';
   const summaryCells=summary?[
     summary.distance!==undefined
@@ -464,10 +547,19 @@ export function renderRecentTrips(card,block){
   ].filter(Boolean).join(''):'';
   const summaryHtml=summary
     ?`<div class="ve-trip-summary"><p class="ve-trip-summary-title">${escape(summaryTitle)}</p><dl>${summaryCells}</dl></div>`:'';
-  const message=entry?.loading?'Cargando viajes…':entry?.error?'Viajes no disponibles.':'No hay viajes en este periodo.';
-  const last=trips[0];
-  const lastSummary=last?[card.t('Último viaje'),date.format(last.start),
+  const message=dayWindow
+    ?(!dayEntry||dayEntry.loading?'Cargando viajes…'
+      :dayEntry.error?'Viajes no disponibles.':'No hay viajes en este día.')
+    :entry?.loading?'Cargando viajes…':entry?.error?'Viajes no disponibles.':'No hay viajes en este periodo.';
+  const last=dayWindow?undefined:(entry?.trips??[])[0];
+  const lastSummary=dayWindow?dayDate.format(dayWindow.start)
+    :last?[card.t('Último viaje'),date.format(last.start),
     last.distance!==undefined?format(last.distance,1,card.lang)+' '+last.distanceUnit:''].filter(Boolean).join(' · '):'';
+  const draft=card._tripDayDrafts?.get(block.id);
+  const pickerHtml=dayPicker?`<div class="ve-trip-day-picker">
+      <label>${escape(card.t('Buscar un día'))}<input type="date" data-trip-day="${escape(block.id)}" max="${tripLocalDate(Date.now(),timeZone)}" value="${escape(draft??dayWindow?.date??'')}"></label>
+      ${dayWindow?`<button type="button" class="ve-trip-day-clear" data-trip-day-clear="${escape(block.id)}">${escape(card.t('Últimos días'))}</button>`:''}
+    </div>`:'';
   return `<style>
     .ve-recent-trips{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
     .ve-recent-trips .ve-recent-amount{text-align:end;white-space:nowrap;flex-shrink:0}
@@ -503,7 +595,14 @@ export function renderRecentTrips(card,block){
     .ve-trip-summary dt{color:var(--secondary-text-color);font-size:11px;line-height:1.25}
     .ve-trip-summary dd{margin:1px 0 0;font-size:15px;font-weight:700;white-space:nowrap}
     .ve-trip-summary dd small{font-weight:400}
+    .ve-trip-day-picker{display:flex;flex-wrap:wrap;align-items:end;gap:4px 8px;padding:2px 2px 8px}
+    .ve-trip-day-picker label{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12px;color:var(--secondary-text-color)}
+    .ve-trip-day-picker input,.ve-trip-day-picker button{font:inherit;font-size:13px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:4px 8px;min-height:36px;box-sizing:border-box}
+    .ve-trip-day-picker input{color-scheme:light dark;max-width:100%}
+    .ve-trip-day-picker button{color:var(--primary-color);cursor:pointer}
+    .ve-trip-day-picker input:focus-visible,.ve-trip-day-picker button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
   </style><details class="ve-recent-trips" data-recent-trips="${escape(block.id)}"${card._recentTripsOpen?.has(block.id)?' open':''}><summary><h3>${escape(card.t('Viajes recientes'))}</h3>${lastSummary?`<span class="ve-trip-last">${escape(lastSummary)}</span>`:''}</summary>
+    ${pickerHtml}
     ${summaryHtml}
     ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(card.t(message))}</small>`}
     ${(trips.some(trip=>trip.consumption!==undefined)||summary?.consumption!==undefined)?`<p class="ve-trip-note">${escape(card.t('Consumo estimado según la caída de batería.'))}</p>`:''}</details>`;

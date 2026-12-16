@@ -2724,3 +2724,14 @@ for(const [key,labels] of Object.entries({
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
+
+for(const [key,labels] of Object.entries({
+  'Buscar un día':['Search a day','Procurar um dia','Rechercher un jour','Einen Tag suchen','Cerca un giorno','Een dag zoeken'],
+  'Últimos días':['Last days','Últimos dias','Derniers jours','Letzte Tage','Ultimi giorni','Laatste dagen'],
+  'No hay viajes en este día.':['No trips on this day.','Sem viagens neste dia.','Aucun trajet ce jour-là.','Keine Fahrten an diesem Tag.','Nessun viaggio in questo giorno.','Geen ritten op deze dag.'],
+  'Resumen del día':['Day summary','Resumo do dia','Résumé du jour','Tageszusammenfassung','Riepilogo del giorno','Dagsamenvatting'],
+  'Mostrar selector de día':['Show day picker','Mostrar seletor de dia','Afficher le sélecteur de jour','Tagesauswahl anzeigen','Mostra selettore del giorno','Dagkiezer tonen']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}

@@ -2,11 +2,19 @@
 
 ## English
 
+### Search one day in Recent trips
+
+Recent trips gains a **Search a day** date picker inside its section: pick one calendar day (in the Home Assistant time zone) and the list shows that day's trips with its own summary — total distance, number of trips, distance-weighted average consumption and longest trip — while **View route** keeps working per trip; **Last days** returns to the usual last-days list. A day already covered by the loaded history is filtered without a new request, an older day loads just that day on demand with the same trip segmentation and is cached per date, and days outside Recorder retention or without trips show a discreet no-trips message. Future dates are rejected, the chosen day is view state only and is never saved in the configuration, and the picker can be hidden with the new `show_day_picker: false` option or in the visual editor.
+
 ### Trip route map in Recent trips
 
 Recent trips gains an optional per-trip route map. Configure the separate `latitude_entity` and `longitude_entity` sensors — in the visual editor (Statistics → Recent trips, with detected-entity suggestions) or as `statistics.trips.latitude_entity`/`longitude_entity` in YAML — and each trip shows a **View route** button. Recorder keeps those sensors' numeric state history, and the two histories are paired by time. A `location_entity` — a `device_tracker` (or `person`) with `latitude`/`longitude` attributes — remains as a fallback for trackers whose attributes Recorder stores; not every integration records them (XPengTK records only its tracker's home/not-home state changes, so its latitude/longitude sensors are the way), and the sensors take priority when both are set. Opening a route rebuilds the journey from Home Assistant history in the trip window and draws it over OpenStreetMap tiles with start and end markers, fitted to the route; results are cached per trip, and loading, error and no-data states stay discreet. Trips with fewer than two distinct positions show a no-data message, and long tracks are simplified without losing their shape. Privacy: map tiles are requested from OpenStreetMap, which receives the area of the route being viewed; offline, the route is still drawn over a neutral background. Existing configurations are unchanged until route entities are set, and coordinates are never stored in the configuration or exports.
 
 ## Español
+
+### Buscar un día en Viajes recientes
+
+Viajes recientes incorpora un selector **Buscar un día** dentro de su apartado: elige un día natural (en la zona horaria de Home Assistant) y la lista muestra los viajes de ese día con su propio resumen —distancia total, número de viajes, consumo medio ponderado por distancia y viaje más largo—, mientras **Ver ruta** sigue funcionando por viaje; **Últimos días** vuelve a la lista habitual de últimos días. Un día ya cubierto por el historial cargado se filtra sin una nueva petición, un día más antiguo carga solo ese día bajo demanda con la misma segmentación de viajes y queda en caché por fecha, y los días fuera de la retención de Recorder o sin viajes muestran un aviso discreto de sin viajes. Las fechas futuras se rechazan, el día elegido es solo estado de vista y nunca se guarda en la configuración, y el selector se puede ocultar con la nueva opción `show_day_picker: false` o en el editor visual.
 
 ### Mapa de ruta en Viajes recientes
 

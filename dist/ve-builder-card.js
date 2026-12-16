@@ -2727,7 +2727,18 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.17.0-beta.2';
+for(const [key,labels] of Object.entries({
+  'Buscar un día':['Search a day','Procurar um dia','Rechercher un jour','Einen Tag suchen','Cerca un giorno','Een dag zoeken'],
+  'Últimos días':['Last days','Últimos dias','Derniers jours','Letzte Tage','Ultimi giorni','Laatste dagen'],
+  'No hay viajes en este día.':['No trips on this day.','Sem viagens neste dia.','Aucun trajet ce jour-là.','Keine Fahrten an diesem Tag.','Nessun viaggio in questo giorno.','Geen ritten op deze dag.'],
+  'Resumen del día':['Day summary','Resumo do dia','Résumé du jour','Tageszusammenfassung','Riepilogo del giorno','Dagsamenvatting'],
+  'Mostrar selector de día':['Show day picker','Mostrar seletor de dia','Afficher le sélecteur de jour','Tagesauswahl anzeigen','Mostra selettore del giorno','Dagkiezer tonen']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}
+
+const VERSION = '1.17.0-beta.3';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -3982,7 +3993,8 @@ class VEBuilderEditor extends HTMLElement {
         days:'Días hacia atrás',
         usable_battery_kwh:'Capacidad útil de la batería · kWh (opcional)',
         show_summary:'Mostrar resumen de viajes',
-        summary_days:'Días del resumen de viajes'
+        summary_days:'Días del resumen de viajes',
+        show_day_picker:'Mostrar selector de día'
       };
       const updateTrips=patch=>{
         const refresh='enabled' in patch&&patch.enabled!==block.statistics?.trips?.enabled;
@@ -3994,12 +4006,12 @@ class VEBuilderEditor extends HTMLElement {
       this.form(tripsPanel,{enabled:tripsEnabled},[bool('enabled')],updateTrips)
         .computeLabel=field=>this.t(tripLabels[field.name]);
       if(tripsEnabled){
-        const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,summary_days:7,...trips},[
+        const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,summary_days:7,show_day_picker:true,...trips},[
           entity('odometer_entity','sensor'),entity('soc_entity','sensor'),
           entity('speed_entity','sensor'),entity('shift_entity',['sensor','select']),
           entity('latitude_entity','sensor'),entity('longitude_entity','sensor'),
           entity('location_entity',['device_tracker','person']),
-          numeric('count',1,20),numeric('days',1,30),bool('show_summary'),numeric('summary_days',1,30),
+          numeric('count',1,20),numeric('days',1,30),bool('show_summary'),numeric('summary_days',1,30),bool('show_day_picker'),
           numeric('usable_battery_kwh',0,300,0.1)
         ],updateTrips,{labels:tripLabels});
         tripsForm.computeLabel=field=>this.t(tripLabels[field.name]);
@@ -4636,7 +4648,7 @@ const batteryStyles=`
 // block.statistics.trips = {enabled, odometer_entity, soc_entity,
 // speed_entity, shift_entity, latitude_entity, longitude_entity,
 // location_entity, count, days, usable_battery_kwh, show_summary,
-// summary_days}. The optional route entities add a per-trip route
+// summary_days, show_day_picker}. The optional route entities add a per-trip route
 // map: separate latitude/longitude sensors are preferred, because
 // Recorder keeps their numeric state history, while a
 // device_tracker's latitude/longitude attributes are not recorded
@@ -4645,7 +4657,10 @@ const batteryStyles=`
 // positions at all). location_entity remains as a fallback for
 // trackers whose attributes do reach Recorder. The summary (last `summary_days`,
 // 7 by default, or fewer when `days` is smaller) is shown unless
-// show_summary is false.
+// show_summary is false. Unless show_day_picker is false, the section
+// also offers a date picker to look at one calendar day (in the Home
+// Assistant time zone) instead of the last configured days; the chosen
+// day is view state only and is never saved in the configuration.
 // Integrations rarely expose trip entities, so trips are rebuilt from
 // Recorder history: gear D/R -> P segments when a shift entity is
 // configured, otherwise odometer increments separated by idle gaps.
@@ -4683,12 +4698,15 @@ function tripsSummary(trips,days=7,now=Date.now()){
   const period=Math.max(1,Math.min(30,Math.round(number(days)??7)));
   const cutoff=now-period*86400000;
   const inPeriod=(trips??[]).filter(trip=>trip.start>=cutoff&&trip.start<=now);
+  return summarizeTrips(inPeriod,period);
+}
+function summarizeTrips(inPeriod,days){
   if(!inPeriod.length)return null;
   const withDistance=inPeriod.filter(trip=>trip.distance>0);
   const withConsumption=withDistance.filter(trip=>Number.isFinite(trip.consumption));
   const consumptionDistance=withConsumption.reduce((sum,trip)=>sum+trip.distance,0);
   return {
-    days:period,
+    days,
     count:inPeriod.length,
     distance:withDistance.length
       ?withDistance.reduce((sum,trip)=>sum+trip.distance,0):undefined,
@@ -4699,6 +4717,72 @@ function tripsSummary(trips,days=7,now=Date.now()){
     longest:withDistance.length
       ?withDistance.reduce((best,trip)=>trip.distance>best.distance?trip:best):undefined
   };
+}
+
+// --- One calendar day ------------------------------------------------
+// The day picker looks at a single calendar day in the Home Assistant
+// time zone. A trip belongs to the day it started, the same rule the
+// list and the period summary already use.
+function tripDayPickerEnabled(block){
+  return tripOptions(block).show_day_picker!==false;
+}
+const tripDayParts=(time,timeZone)=>new Intl.DateTimeFormat('en-CA',{
+  timeZone,year:'numeric',month:'2-digit',day:'2-digit',
+  hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+}).formatToParts(new Date(time)).reduce((out,part)=>({...out,[part.type]:part.value}),{});
+function tripLocalDate(time=Date.now(),timeZone){
+  const parts=tripDayParts(time,timeZone);
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+// Midnight at the start of a YYYY-MM-DD date in `timeZone`, as a UTC
+// timestamp. The offset is derived from the zone itself and refined
+// once, which also lands correctly on DST transition days.
+function tripDayStart(year,month,day,timeZone){
+  let guess=Date.UTC(year,month-1,day);
+  for(let attempt=0;attempt<3;attempt++){
+    const parts=tripDayParts(guess,timeZone);
+    const asUtc=Date.UTC(+parts.year,+parts.month-1,+parts.day,
+      +parts.hour,+parts.minute,+parts.second);
+    const next=Date.UTC(year,month-1,day)-(asUtc-guess);
+    if(next===guess)break;
+    guess=next;
+  }
+  return guess;
+}
+function tripDayWindow(value,timeZone){
+  const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value??''));
+  if(!match)return null;
+  const [,year,month,day]=match.map(Number);
+  const check=new Date(Date.UTC(year,month-1,day));
+  if(check.getUTCFullYear()!==year||check.getUTCMonth()!==month-1
+    ||check.getUTCDate()!==day)return null;
+  const start=tripDayStart(year,month,day,timeZone);
+  const next=new Date(Date.UTC(year,month-1,day+1));
+  const end=tripDayStart(next.getUTCFullYear(),next.getUTCMonth()+1,
+    next.getUTCDate(),timeZone);
+  return {date:value,start,end};
+}
+// A picker value is only accepted when it is a real date that is not
+// in the future in the Home Assistant time zone.
+function validTripDay(value,timeZone,now=Date.now()){
+  const window=tripDayWindow(value,timeZone);
+  if(!window||value>tripLocalDate(now,timeZone))return null;
+  return window;
+}
+function tripsForDay(trips,window){
+  if(!window)return [];
+  return (trips??[]).filter(trip=>trip.start>=window.start&&trip.start<window.end);
+}
+function tripsDaySummary(trips){
+  return summarizeTrips(trips??[],1);
+}
+// Cache identity for one looked-up day: the day, the zone and every
+// configuration value that changes the rebuilt trips.
+function tripDayCacheKey(block,date,timeZone){
+  const options=tripOptions(block);
+  return JSON.stringify([block.id,date,timeZone??'',
+    options.odometer_entity,options.soc_entity,options.speed_entity,
+    options.shift_entity,options.usable_battery_kwh]);
 }
 
 const tripReadings=rows=>(rows??[]).map(row=>{
@@ -5054,7 +5138,15 @@ function renderRecentTrips(card,block){
   const entry=card._recentTrips?.get(block.id);
   const timeZone=card._hass?.config?.time_zone;
   const date=new Intl.DateTimeFormat(card.lang,{timeZone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-  const trips=(entry?.trips??[]).slice(0,tripCount(block));
+  // One chosen calendar day replaces the last-days list; the choice
+  // is view state on the card, never part of the configuration.
+  const dayPicker=tripDayPickerEnabled(block);
+  const selected=dayPicker?card._tripDaySelected?.get(block.id):undefined;
+  const dayWindow=selected?validTripDay(selected,timeZone):null;
+  const dayEntry=dayWindow
+    ?card._tripDays?.get(tripDayCacheKey(block,dayWindow.date,timeZone)):undefined;
+  const trips=dayWindow?(dayEntry?.trips??[])
+    :(entry?.trips??[]).slice(0,tripCount(block));
   const pct=value=>format(value,Number.isInteger(value)?0:1,card.lang)+' %';
   // Same structure and palette as Recent charges: bold date on the
   // left with a muted detail line under it, main figure on the right
@@ -5079,11 +5171,14 @@ function renderRecentTrips(card,block){
       ?`<button type="button" class="ve-trip-route-button" data-trip-route="${escape(block.id)}" data-trip-start="${trip.start}" aria-expanded="${routeOpen}">${escape(card.t(routeOpen?'Ocultar ruta':'Ver ruta'))}</button>`:'';
     return `<li><div class="ve-trip-row"><div><b>${escape(date.format(trip.start))}</b>${details?`<small>${escape(details)}</small>`:''}${routeButton}</div><div class="ve-recent-amount"><b>${escape(consumption)}</b>${soc?`<small class="ve-trip-soc">${escape(soc)}</small>`:''}</div></div>${routeOpen?renderTripRoute(card,block,trip):''}</li>`;
   }).join('');
-  const summary=tripOptions(block).show_summary===false
-    ?null:tripsSummary(entry?.trips??[],tripSummaryDays(block));
+  const summary=tripOptions(block).show_summary===false?null
+    :dayWindow?tripsDaySummary(trips)
+    :tripsSummary(entry?.trips??[],tripSummaryDays(block));
   const shortDate=new Intl.DateTimeFormat(card.lang,{timeZone,weekday:'short',day:'numeric',month:'short'});
+  const dayDate=new Intl.DateTimeFormat(card.lang,{timeZone,weekday:'short',day:'numeric',month:'short',year:'numeric'});
   const summaryTitle=summary
-    ?(summary.days===1?card.t('Resumen · último día')
+    ?(dayWindow?card.t('Resumen del día')+' · '+dayDate.format(dayWindow.start)
+      :summary.days===1?card.t('Resumen · último día')
       :card.t('Resumen · últimos {days} días').replace('{days}',format(summary.days,0,card.lang))):'';
   const summaryCells=summary?[
     summary.distance!==undefined
@@ -5096,10 +5191,19 @@ function renderRecentTrips(card,block){
   ].filter(Boolean).join(''):'';
   const summaryHtml=summary
     ?`<div class="ve-trip-summary"><p class="ve-trip-summary-title">${escape(summaryTitle)}</p><dl>${summaryCells}</dl></div>`:'';
-  const message=entry?.loading?'Cargando viajes…':entry?.error?'Viajes no disponibles.':'No hay viajes en este periodo.';
-  const last=trips[0];
-  const lastSummary=last?[card.t('Último viaje'),date.format(last.start),
+  const message=dayWindow
+    ?(!dayEntry||dayEntry.loading?'Cargando viajes…'
+      :dayEntry.error?'Viajes no disponibles.':'No hay viajes en este día.')
+    :entry?.loading?'Cargando viajes…':entry?.error?'Viajes no disponibles.':'No hay viajes en este periodo.';
+  const last=dayWindow?undefined:(entry?.trips??[])[0];
+  const lastSummary=dayWindow?dayDate.format(dayWindow.start)
+    :last?[card.t('Último viaje'),date.format(last.start),
     last.distance!==undefined?format(last.distance,1,card.lang)+' '+last.distanceUnit:''].filter(Boolean).join(' · '):'';
+  const draft=card._tripDayDrafts?.get(block.id);
+  const pickerHtml=dayPicker?`<div class="ve-trip-day-picker">
+      <label>${escape(card.t('Buscar un día'))}<input type="date" data-trip-day="${escape(block.id)}" max="${tripLocalDate(Date.now(),timeZone)}" value="${escape(draft??dayWindow?.date??'')}"></label>
+      ${dayWindow?`<button type="button" class="ve-trip-day-clear" data-trip-day-clear="${escape(block.id)}">${escape(card.t('Últimos días'))}</button>`:''}
+    </div>`:'';
   return `<style>
     .ve-recent-trips{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
     .ve-recent-trips .ve-recent-amount{text-align:end;white-space:nowrap;flex-shrink:0}
@@ -5135,7 +5239,14 @@ function renderRecentTrips(card,block){
     .ve-trip-summary dt{color:var(--secondary-text-color);font-size:11px;line-height:1.25}
     .ve-trip-summary dd{margin:1px 0 0;font-size:15px;font-weight:700;white-space:nowrap}
     .ve-trip-summary dd small{font-weight:400}
+    .ve-trip-day-picker{display:flex;flex-wrap:wrap;align-items:end;gap:4px 8px;padding:2px 2px 8px}
+    .ve-trip-day-picker label{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12px;color:var(--secondary-text-color)}
+    .ve-trip-day-picker input,.ve-trip-day-picker button{font:inherit;font-size:13px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:4px 8px;min-height:36px;box-sizing:border-box}
+    .ve-trip-day-picker input{color-scheme:light dark;max-width:100%}
+    .ve-trip-day-picker button{color:var(--primary-color);cursor:pointer}
+    .ve-trip-day-picker input:focus-visible,.ve-trip-day-picker button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
   </style><details class="ve-recent-trips" data-recent-trips="${escape(block.id)}"${card._recentTripsOpen?.has(block.id)?' open':''}><summary><h3>${escape(card.t('Viajes recientes'))}</h3>${lastSummary?`<span class="ve-trip-last">${escape(lastSummary)}</span>`:''}</summary>
+    ${pickerHtml}
     ${summaryHtml}
     ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(card.t(message))}</small>`}
     ${(trips.some(trip=>trip.consumption!==undefined)||summary?.consumption!==undefined)?`<p class="ve-trip-note">${escape(card.t('Consumo estimado según la caída de batería.'))}</p>`:''}</details>`;
@@ -5810,7 +5921,8 @@ class VEBuilderCard extends HTMLElement {
       const key=JSON.stringify([ids,days,today,timeZone,options.usable_battery_kwh]);
       const old=this._recentTrips.get(block.id);
       if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
-      const entry={key,loading:true,trips:old?.trips??[]};
+      const loadedFrom=Date.now()-days*86400000;
+      const entry={key,loading:true,trips:old?.trips??[],loadedFrom:old?.loadedFrom};
       this._recentTrips.set(block.id,entry);
       const units={
         odometer:this.state[options.odometer_entity]?.attributes?.unit_of_measurement,
@@ -5818,13 +5930,87 @@ class VEBuilderCard extends HTMLElement {
       };
       this._hass.callWS({
         type:'history/history_during_period',
-        start_time:new Date(Date.now()-days*86400000).toISOString(),end_time:new Date().toISOString(),
+        start_time:new Date(loadedFrom).toISOString(),end_time:new Date().toISOString(),
         entity_ids:ids,minimal_response:true,no_attributes:true,
         significant_changes_only:false,
       }).then(history=>{
         entry.trips=buildTrips(history,options,units);
+        entry.loadedFrom=loadedFrom;
       }).catch(()=>{entry.error=true;}).finally(()=>{
         if(this._recentTrips.get(block.id)!==entry)return;
+        Object.assign(entry,{loading:false,checked:Date.now()});
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
+  // One chosen calendar day, looked up on demand and cached per date
+  // and configuration. A day fully inside the history already loaded
+  // for Recent trips is filtered from it without a new request; an
+  // older day fetches just that day (plus context after midnight so a
+  // late trip can close) with the same trip segmentation. Past days
+  // stay cached for the session; today follows the Recent trips
+  // refresh. A failed fetch stays cached until the day is cleared and
+  // chosen again, like route maps.
+  syncTripDays(){
+    if(typeof this._hass.callWS!=='function')return;
+    this._tripDays??=new Map();
+    const timeZone=this._hass.config?.time_zone;
+    const today=tripLocalDate(Date.now(),timeZone);
+    for(const block of this.config.blocks.filter(item=>item.type==='statistics')){
+      const options=tripOptions(block);
+      const selected=tripDayPickerEnabled(block)
+        ?this._tripDaySelected?.get(block.id):undefined;
+      const window=selected?validTripDay(selected,timeZone):null;
+      if(!tripsEnabled(block)||!window)continue;
+      const key=tripDayCacheKey(block,window.date,timeZone);
+      const cached=this._tripDays.get(key);
+      const recent=this._recentTrips?.get(block.id);
+      const covered=recent&&!recent.loading&&!recent.error
+        &&Number.isFinite(recent.loadedFrom)&&window.start>=recent.loadedFrom;
+      if(covered){
+        if(cached?.source==='recent'&&cached.sourceChecked===recent.checked)continue;
+        if(cached?.loading)continue;
+        this._tripDays.set(key,{key,blockId:block.id,date:window.date,
+          source:'recent',sourceChecked:recent.checked,checked:recent.checked,
+          trips:tripsForDay(recent.trips,window)});
+        continue;
+      }
+      if(cached){
+        // Today is still moving: refresh it at most every 5 minutes,
+        // the Recent trips cadence. Past days never change.
+        const stale=window.date===today&&!cached.loading
+          &&Date.now()-(cached.checked??0)>=300000;
+        if(!stale)continue;
+        this._tripDays.delete(key);
+      }else if(recent?.loading&&window.end>Date.now()-tripDays(block)*86400000){
+        // The day may be covered by the history already on its way;
+        // wait for it instead of asking twice.
+        continue;
+      }
+      const ids=[...new Set([options.odometer_entity,options.soc_entity,
+        options.speed_entity,options.shift_entity].filter(Boolean))];
+      const entry={key,blockId:block.id,date:window.date,loading:true,trips:[]};
+      this._tripDays.set(key,entry);
+      while(this._tripDays.size>40)this._tripDays.delete(this._tripDays.keys().next().value);
+      const units={
+        odometer:this.state[options.odometer_entity]?.attributes?.unit_of_measurement,
+        speed:this.state[options.speed_entity]?.attributes?.unit_of_measurement
+      };
+      this._hass.callWS({
+        type:'history/history_during_period',
+        // From local midnight, with the state at midnight included so
+        // odometer/SOC/gear at the day boundary are known, plus half a
+        // day of context so a trip starting late can still close;
+        // trips are then kept by their start day.
+        start_time:new Date(window.start).toISOString(),
+        end_time:new Date(Math.min(window.end+12*3600000,Date.now())).toISOString(),
+        entity_ids:ids,minimal_response:true,no_attributes:true,
+        significant_changes_only:false,include_start_time_state:true,
+      }).then(history=>{
+        entry.trips=tripsForDay(buildTrips(history,options,units),window);
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._tripDays.get(key)!==entry)return;
         Object.assign(entry,{loading:false,checked:Date.now()});
         this._dirty=true;
         this.render();
@@ -5835,6 +6021,19 @@ class VEBuilderCard extends HTMLElement {
   // opened, and cached per trip so sensor updates never re-request
   // history or re-render in a loop. A failed fetch stays cached as
   // an error until the user closes and reopens the route.
+  // A trip open for its route may come from the recent list or from
+  // the chosen calendar day; both share the same route cache.
+  tripByStart(block,start){
+    const recent=this._recentTrips?.get(block.id)?.trips
+      ?.find(item=>item.start===start);
+    if(recent)return recent;
+    const timeZone=this._hass?.config?.time_zone;
+    const selected=tripDayPickerEnabled(block)
+      ?this._tripDaySelected?.get(block.id):undefined;
+    if(!selected)return undefined;
+    return this._tripDays?.get(tripDayCacheKey(block,selected,timeZone))
+      ?.trips?.find(item=>item.start===start);
+  }
   syncTripRoutes(){
     if(typeof this._hass.callWS!=='function')return;
     this._tripRoutes??=new Map();
@@ -5843,7 +6042,7 @@ class VEBuilderCard extends HTMLElement {
       const source=tripRouteSource(options);
       const openStart=this._tripRouteOpen?.get(block.id);
       if(!source||openStart===undefined)continue;
-      const trip=this._recentTrips?.get(block.id)?.trips?.find(item=>item.start===openStart);
+      const trip=this.tripByStart(block,openStart);
       if(!trip)continue;
       const key=tripRouteKey(block.id,source,trip);
       if(this._tripRoutes.has(key))continue;
@@ -6024,6 +6223,7 @@ class VEBuilderCard extends HTMLElement {
     this.syncParkedDaily();
     this.syncParkedToday();
     this.syncRecentTrips();
+    this.syncTripDays();
     this.syncTripRoutes();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
@@ -6113,7 +6313,7 @@ class VEBuilderCard extends HTMLElement {
         this._tripRouteOpen.set(blockId,start);
         // Reopening after a failed fetch retries it once.
         const block=this.config.blocks.find(item=>item.id===blockId);
-        const trip=this._recentTrips?.get(blockId)?.trips?.find(item=>item.start===start);
+        const trip=block?this.tripByStart(block,start):undefined;
         if(block&&trip){
           const key=tripRouteKey(blockId,tripRouteSource(tripOptions(block)),trip);
           if(this._tripRoutes?.get(key)?.error)this._tripRoutes.delete(key);
@@ -6122,6 +6322,40 @@ class VEBuilderCard extends HTMLElement {
       this._dirty=true;
       this.render();
     }));
+    this.shadowRoot.querySelectorAll('[data-trip-day]').forEach(input=>{
+      const blockId=input.dataset.tripDay;
+      // Keep the half-typed date across sensor re-renders without
+      // applying it; only a complete chosen date takes effect.
+      input.addEventListener('input',()=>{
+        this._tripDayDrafts??=new Map();
+        this._tripDayDrafts.set(blockId,input.value);
+      });
+      input.addEventListener('change',()=>{
+        this._tripDaySelected??=new Map();
+        this._tripDayDrafts?.delete(blockId);
+        const window=validTripDay(input.value,this._hass?.config?.time_zone);
+        if(window)this._tripDaySelected.set(blockId,window.date);
+        else this._tripDaySelected.delete(blockId);
+        this._dirty=true;
+        this.render();
+      });
+    });
+    this.shadowRoot.querySelectorAll('[data-trip-day-clear]').forEach(button=>
+      button.addEventListener('click',()=>{
+        const blockId=button.dataset.tripDayClear;
+        const selected=this._tripDaySelected?.get(blockId);
+        this._tripDaySelected?.delete(blockId);
+        this._tripDayDrafts?.delete(blockId);
+        // Clearing also forgets a failed lookup, so choosing the same
+        // day again retries it once.
+        const block=this.config.blocks.find(item=>item.id===blockId);
+        if(block&&selected){
+          const key=tripDayCacheKey(block,selected,this._hass?.config?.time_zone);
+          if(this._tripDays?.get(key)?.error)this._tripDays.delete(key);
+        }
+        this._dirty=true;
+        this.render();
+      }));
     this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
       this._recentChargeLimits??=new Map();
       this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));
