@@ -2,6 +2,11 @@
 
 ## English
 
+### Enlarged route map with zoom
+
+Clicking a trip's inline route map now opens it enlarged in a dialog, fitted to the route, reusing the already loaded points without a new history request. Zoom with the +/− buttons, the mouse wheel, pinch or double-click — around the pointer — and drag to pan; OpenTopoMap tiles are recalculated for each zoom level (2–17, tile count still capped, failed tiles still dropped) and panning stops at the world edges. The dialog shows the trip date and distance, the start/end legend and the same attribution, keeps its view across sensor updates while open, and closes with the × button, Escape or a click outside, returning focus to the inline map. No configuration changes.
+
+
 ### Search one day in Recent trips
 
 Recent trips gains a **Search a day** date picker inside its section: pick one calendar day (in the Home Assistant time zone) and the list shows that day's trips with its own summary — total distance, number of trips, distance-weighted average consumption and longest trip — while **View route** keeps working per trip; **Last days** returns to the usual last-days list. A day already covered by the loaded history is filtered without a new request, an older day loads just that day on demand with the same trip segmentation and is cached per date, and days outside Recorder retention or without trips show a discreet no-trips message. Future dates are rejected, the chosen day is view state only and is never saved in the configuration, and the picker can be hidden with the new `show_day_picker: false` option or in the visual editor.
@@ -11,6 +16,11 @@ Recent trips gains a **Search a day** date picker inside its section: pick one c
 Recent trips gains an optional per-trip route map. Configure the separate `latitude_entity` and `longitude_entity` sensors — in the visual editor (Statistics → Recent trips, with detected-entity suggestions) or as `statistics.trips.latitude_entity`/`longitude_entity` in YAML — and each trip shows a **View route** button. Recorder keeps those sensors' numeric state history, and the two histories are paired by time. A `location_entity` — a `device_tracker` (or `person`) with `latitude`/`longitude` attributes — remains as a fallback for trackers whose attributes Recorder stores; not every integration records them (XPengTK records only its tracker's home/not-home state changes, so its latitude/longitude sensors are the way), and the sensors take priority when both are set. Opening a route rebuilds the journey from Home Assistant history in the trip window and draws it over OpenTopoMap tiles (map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap, CC-BY-SA) with start and end markers, fitted to the route; results are cached per trip, and loading, error and no-data states stay discreet. Trips with fewer than two distinct positions show a no-data message, and long tracks are simplified without losing their shape. Privacy: map tiles are requested from OpenTopoMap, which receives the area of the route being viewed; a tile that cannot load is dropped and the route is still drawn over a neutral background. Existing configurations are unchanged until route entities are set, and coordinates are never stored in the configuration or exports.
 
 ## Español
+
+### Mapa de ruta ampliado con zoom
+
+Al hacer clic en el mapa de ruta en línea de un viaje se abre ahora ampliado en una ventana, ajustado a la ruta y reutilizando los puntos ya cargados sin una nueva petición de historial. Zoom con los botones +/−, la rueda del ratón, pellizco o doble clic —alrededor del puntero— y arrastre para desplazar; las teselas de OpenTopoMap se recalculan para cada nivel de zoom (2–17, con el mismo tope de teselas y retirada de las que fallen) y el desplazamiento se detiene en los bordes del mundo. La ventana muestra la fecha y la distancia del viaje, la leyenda de inicio/fin y la misma atribución, conserva su vista ante actualizaciones de sensores mientras está abierta y se cierra con el botón ×, Escape o un clic fuera, devolviendo el foco al mapa en línea. Sin cambios de configuración.
+
 
 ### Buscar un día en Viajes recientes
 

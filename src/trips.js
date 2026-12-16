@@ -416,6 +416,48 @@ export function decimateRoutePoints(points,maxPoints=500){
 // neutral background. Zoom is the largest integer level whose
 // bounds fit the viewport with padding, capped at the provider's
 // maximum and so the tile count stays small.
+export const ROUTE_MAP_MIN_ZOOM=2,ROUTE_MAP_MAX_ZOOM=17;
+export const ROUTE_MAP_MODAL_WIDTH=960,ROUTE_MAP_MODAL_HEIGHT=600;
+const clampRouteMapZoom=zoom=>Math.max(ROUTE_MAP_MIN_ZOOM,
+  Math.min(ROUTE_MAP_MAX_ZOOM,Math.round(zoom)));
+// A map view is an integer tile zoom plus the viewport centre in
+// normalised Web Mercator coordinates (0..1 across the world). The
+// centre is clamped so the viewport never leaves the world: panning
+// stops at the edges instead of wandering into empty space.
+export function clampRouteMapView(view,width=ROUTE_MAP_MODAL_WIDTH,height=ROUTE_MAP_MODAL_HEIGHT){
+  const zoom=clampRouteMapZoom(view?.zoom??ROUTE_MAP_MIN_ZOOM);
+  const world=256*2**zoom;
+  const clampAxis=(value,half)=>{
+    const margin=Math.min(half/world,0.5);
+    return Math.max(margin,Math.min(1-margin,Number.isFinite(value)?value:0.5));
+  };
+  return {zoom,center:{x:clampAxis(view?.center?.x,width/2),
+    y:clampAxis(view?.center?.y,height/2)}};
+}
+// Zoom by whole tile levels around an anchor point in viewport
+// pixels (the cursor, the pinch midpoint, or the centre for the
+// +/− buttons), keeping the anchored place under the anchor.
+export function zoomRouteMapView(view,delta,width=ROUTE_MAP_MODAL_WIDTH,height=ROUTE_MAP_MODAL_HEIGHT,anchor){
+  const current=clampRouteMapView(view,width,height);
+  const zoom=clampRouteMapZoom(current.zoom+delta);
+  if(zoom===current.zoom)return current;
+  const point=anchor??{x:width/2,y:height/2};
+  const before=256*2**current.zoom,after=256*2**zoom;
+  const norm={x:current.center.x+(point.x-width/2)/before,
+    y:current.center.y+(point.y-height/2)/before};
+  return clampRouteMapView({zoom,center:{
+    x:norm.x-(point.x-width/2)/after,
+    y:norm.y-(point.y-height/2)/after}},width,height);
+}
+// Pan by a drag delta in viewport pixels: the map follows the
+// pointer, so the centre moves the opposite way, bounded by
+// clampRouteMapView.
+export function panRouteMapView(view,dx,dy,width=ROUTE_MAP_MODAL_WIDTH,height=ROUTE_MAP_MODAL_HEIGHT){
+  const current=clampRouteMapView(view,width,height);
+  const world=256*2**current.zoom;
+  return clampRouteMapView({zoom:current.zoom,center:{
+    x:current.center.x-dx/world,y:current.center.y-dy/world}},width,height);
+}
 export function routeMapLayout(points,options={}){
   const width=options.width??640,height=options.height??360,padding=options.padding??28;
   const list=(points??[]).filter(point=>Number.isFinite(point?.lat)&&Number.isFinite(point?.lon));
@@ -427,38 +469,73 @@ export function routeMapLayout(points,options={}){
   const projected=list.map(project);
   const minX=Math.min(...projected.map(p=>p.x)),maxX=Math.max(...projected.map(p=>p.x));
   const minY=Math.min(...projected.map(p=>p.y)),maxY=Math.max(...projected.map(p=>p.y));
-  let zoom=2,tiles=[];
-  for(let candidate=17;candidate>=2;candidate--){
-    const world=256*2**candidate;
-    if((maxX-minX)*world>width-2*padding||(maxY-minY)*world>height-2*padding)continue;
-    const originX=(minX+maxX)/2*world-width/2,originY=(minY+maxY)/2*world-height/2;
-    const tileX0=Math.floor(originX/256),tileX1=Math.floor((originX+width-1)/256);
-    const tileY0=Math.max(0,Math.floor(originY/256));
-    const tileY1=Math.min(2**candidate-1,Math.floor((originY+height-1)/256));
-    if((tileX1-tileX0+1)*(tileY1-tileY0+1)>30)continue;
-    zoom=candidate;
-    tiles=[];
-    for(let ty=tileY0;ty<=tileY1;ty++)for(let tx=tileX0;tx<=tileX1;tx++){
-      const wrapped=((tx%2**candidate)+2**candidate)%2**candidate;
-      tiles.push({x:wrapped,y:ty,left:tx*256-originX,top:ty*256-originY,
-        url:`https://${'abc'[(wrapped+ty)%3]}.tile.opentopomap.org/${candidate}/${wrapped}/${ty}.png`});
-    }
-    break;
-  }
-  const world=256*2**zoom;
-  const originX=(minX+maxX)/2*world-width/2,originY=(minY+maxY)/2*world-height/2;
-  if(!tiles.length){
+  const boundsCenter={x:(minX+maxX)/2,y:(minY+maxY)/2};
+  const tilesFor=(zoom,center)=>{
+    const world=256*2**zoom;
+    const originX=center.x*world-width/2,originY=center.y*world-height/2;
     const tileX0=Math.floor(originX/256),tileX1=Math.floor((originX+width-1)/256);
     const tileY0=Math.max(0,Math.floor(originY/256));
     const tileY1=Math.min(2**zoom-1,Math.floor((originY+height-1)/256));
+    const tiles=[];
     for(let ty=tileY0;ty<=tileY1;ty++)for(let tx=tileX0;tx<=tileX1;tx++){
       const wrapped=((tx%2**zoom)+2**zoom)%2**zoom;
       tiles.push({x:wrapped,y:ty,left:tx*256-originX,top:ty*256-originY,
         url:`https://${'abc'[(wrapped+ty)%3]}.tile.opentopomap.org/${zoom}/${wrapped}/${ty}.png`});
     }
+    return tiles;
+  };
+  let view;
+  if(Number.isFinite(options.zoom)){
+    // Explicit view (the enlarged modal): tiles are recalculated
+    // for exactly this zoom and centre.
+    view=clampRouteMapView({zoom:options.zoom,center:options.center??boundsCenter},
+      width,height);
+  }else{
+    // Fit the whole route: largest zoom whose bounds fit with
+    // padding and whose tile count stays capped.
+    view={zoom:ROUTE_MAP_MIN_ZOOM,center:boundsCenter};
+    for(let candidate=ROUTE_MAP_MAX_ZOOM;candidate>=ROUTE_MAP_MIN_ZOOM;candidate--){
+      const world=256*2**candidate;
+      if((maxX-minX)*world>width-2*padding||(maxY-minY)*world>height-2*padding)continue;
+      const fitted=clampRouteMapView({zoom:candidate,center:boundsCenter},width,height);
+      if(tilesFor(fitted.zoom,fitted.center).length>30)continue;
+      view=fitted;
+      break;
+    }
+    view=clampRouteMapView(view,width,height);
   }
+  const {zoom,center}=view;
+  const world=256*2**zoom;
+  const originX=center.x*world-width/2,originY=center.y*world-height/2;
   const pixels=projected.map(p=>({x:p.x*world-originX,y:p.y*world-originY}));
-  return {zoom,width,height,tiles,points:pixels,start:pixels[0],end:pixels.at(-1)};
+  return {zoom,center,width,height,tiles:tilesFor(zoom,center),
+    points:pixels,start:pixels[0],end:pixels.at(-1)};
+}
+// One SVG map for both the inline route and the enlarged modal.
+// Exported so the card can redraw just the modal map while zooming
+// or panning, without a full re-render losing the gesture.
+export function routeMapSvg(card,points,view,width,height){
+  const layout=routeMapLayout(points??[],
+    view?{width,height,zoom:view.zoom,center:view.center}:{width,height});
+  if(!layout)return '';
+  const round=value=>Math.round(value*10)/10;
+  const tiles=layout.tiles.map(tile=>
+    `<image class="ve-trip-route-tile" href="${escape(tile.url)}" x="${round(tile.left)}" y="${round(tile.top)}" width="256" height="256" preserveAspectRatio="none"/>`).join('');
+  const line=layout.points.map(point=>`${round(point.x)},${round(point.y)}`).join(' ');
+  return `<svg viewBox="0 0 ${layout.width} ${layout.height}" role="img" aria-label="${escape(card.t('Mapa de la ruta del viaje'))}">
+      <rect width="${layout.width}" height="${layout.height}" class="ve-trip-route-bg"/>
+      ${tiles}
+      <polyline points="${line}" class="ve-trip-route-casing"/>
+      <polyline points="${line}" class="ve-trip-route-line"/>
+      <circle cx="${round(layout.start.x)}" cy="${round(layout.start.y)}" r="7" class="ve-trip-route-start"/>
+      <circle cx="${round(layout.end.x)}" cy="${round(layout.end.y)}" r="7" class="ve-trip-route-end"/>
+    </svg>`;
+}
+function routeMapMeta(card){
+  return `<div class="ve-trip-route-meta">
+      <span><i class="ve-trip-route-dot ve-trip-route-dot-start"></i>${escape(card.t('Inicio de la ruta'))} · <i class="ve-trip-route-dot ve-trip-route-dot-end"></i>${escape(card.t('Fin de la ruta'))}</span>
+      <span>Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>, SRTM · Map style <a href="https://opentopomap.org" target="_blank" rel="noopener noreferrer">© OpenTopoMap</a> (CC-BY-SA)</span>
+    </div>`;
 }
 function renderTripRoute(card,block,trip){
   const options=tripOptions(block);
@@ -467,25 +544,41 @@ function renderTripRoute(card,block,trip){
     return `<p class="ve-trip-route-status" role="status">${escape(card.t('Cargando ruta…'))}</p>`;
   if(entry.error)
     return `<p class="ve-trip-route-status" role="status">${escape(card.t('Ruta no disponible.'))}</p>`;
-  const layout=routeMapLayout(entry.points??[]);
-  if(!layout)
+  if(!routeMapLayout(entry.points??[]))
     return `<p class="ve-trip-route-status" role="status">${escape(card.t('Sin datos de ubicación para este viaje.'))}</p>`;
-  const round=value=>Math.round(value*10)/10;
-  const tiles=layout.tiles.map(tile=>
-    `<image class="ve-trip-route-tile" href="${escape(tile.url)}" x="${round(tile.left)}" y="${round(tile.top)}" width="256" height="256" preserveAspectRatio="none"/>`).join('');
-  const line=layout.points.map(point=>`${round(point.x)},${round(point.y)}`).join(' ');
+  // The inline map is the trigger for the enlarged modal; the meta
+  // line (with its attribution links) stays outside the button.
   return `<div class="ve-trip-route">
-    <svg viewBox="0 0 ${layout.width} ${layout.height}" role="img" aria-label="${escape(card.t('Mapa de la ruta del viaje'))}">
-      <rect width="${layout.width}" height="${layout.height}" class="ve-trip-route-bg"/>
-      ${tiles}
-      <polyline points="${line}" class="ve-trip-route-casing"/>
-      <polyline points="${line}" class="ve-trip-route-line"/>
-      <circle cx="${round(layout.start.x)}" cy="${round(layout.start.y)}" r="7" class="ve-trip-route-start"/>
-      <circle cx="${round(layout.end.x)}" cy="${round(layout.end.y)}" r="7" class="ve-trip-route-end"/>
-    </svg>
-    <div class="ve-trip-route-meta">
-      <span><i class="ve-trip-route-dot ve-trip-route-dot-start"></i>${escape(card.t('Inicio de la ruta'))} · <i class="ve-trip-route-dot ve-trip-route-dot-end"></i>${escape(card.t('Fin de la ruta'))}</span>
-      <span>Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>, SRTM · Map style <a href="https://opentopomap.org" target="_blank" rel="noopener noreferrer">© OpenTopoMap</a> (CC-BY-SA)</span>
+    <button type="button" class="ve-trip-route-map-button" data-trip-route-map="${escape(block.id)}" data-trip-start="${trip.start}" aria-label="${escape(card.t('Ampliar mapa de la ruta'))}" title="${escape(card.t('Ampliar mapa de la ruta'))}">${routeMapSvg(card,entry.points,null,640,360)}</button>
+    ${routeMapMeta(card)}
+  </div>`;
+}
+// Enlarged route map. The modal state (trip snapshot, already
+// loaded points and the zoom/pan view) lives on the card, so
+// sensor re-renders reproduce it exactly instead of closing it or
+// resetting the view, and opening it never re-requests history.
+function renderTripRouteModal(card,block,date){
+  const modal=card._tripRouteModal;
+  if(!modal||modal.blockId!==block.id)return '';
+  const view=clampRouteMapView(modal.view,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT);
+  const title=[date.format(modal.start),
+    modal.distance!==undefined
+      ?format(modal.distance,1,card.lang)+' '+modal.distanceUnit:''].filter(Boolean).join(' · ');
+  return `<div class="ve-trip-route-backdrop" data-trip-route-modal="${escape(block.id)}">
+    <div class="ve-trip-route-dialog" role="dialog" aria-modal="true" aria-label="${escape(card.t('Mapa de la ruta del viaje'))}">
+      <div class="ve-trip-route-dialog-head">
+        <b>${escape(title)}</b>
+        <button type="button" class="ve-trip-route-close" data-trip-route-close aria-label="${escape(card.t('Cerrar'))}" title="${escape(card.t('Cerrar'))}">×</button>
+      </div>
+      <div class="ve-trip-route-modal-map" data-trip-route-modal-map>
+        ${routeMapSvg(card,modal.points,view,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT)}
+        <div class="ve-trip-route-zoom">
+          <button type="button" data-trip-route-zoom="1" aria-label="${escape(card.t('Acercar'))}" title="${escape(card.t('Acercar'))}"${view.zoom>=ROUTE_MAP_MAX_ZOOM?' disabled':''}>+</button>
+          <button type="button" data-trip-route-zoom="-1" aria-label="${escape(card.t('Alejar'))}" title="${escape(card.t('Alejar'))}"${view.zoom<=ROUTE_MAP_MIN_ZOOM?' disabled':''}>−</button>
+        </div>
+      </div>
+      ${routeMapMeta(card)}
+      <p class="ve-trip-route-hint">${escape(card.t('Arrastra para desplazar · rueda o pellizco para acercar'))}</p>
     </div>
   </div>`;
 }
@@ -580,6 +673,20 @@ export function renderRecentTrips(card,block){
     .ve-recent-trips .ve-trip-route-button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
     .ve-trip-route{margin-top:6px}
     .ve-trip-route svg{display:block;width:100%;height:auto;border:1px solid var(--divider-color);border-radius:8px;background:var(--secondary-background-color)}
+    .ve-trip-route-map-button{display:block;width:100%;padding:0;border:0;background:transparent;font:inherit;cursor:zoom-in;border-radius:8px}
+    .ve-trip-route-map-button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+    .ve-trip-route-backdrop{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:12px;box-sizing:border-box;background:rgba(0,0,0,.55);overscroll-behavior:contain}
+    .ve-trip-route-dialog{width:min(960px,100%);max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:12px;border:1px solid var(--divider-color);border-radius:14px;background:var(--card-background-color,var(--primary-background-color));color:var(--primary-text-color);box-shadow:0 12px 40px rgba(0,0,0,.45)}
+    .ve-trip-route-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+    .ve-trip-route-close{font:inherit;font-size:20px;line-height:1;width:40px;height:40px;flex-shrink:0;color:var(--primary-text-color);background:transparent;border:1px solid var(--divider-color);border-radius:999px;cursor:pointer}
+    .ve-trip-route-close:focus-visible,.ve-trip-route-zoom button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+    .ve-trip-route-modal-map{position:relative;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+    .ve-trip-route-modal-map:active{cursor:grabbing}
+    .ve-trip-route-modal-map svg{display:block;width:100%;height:auto;border:1px solid var(--divider-color);border-radius:8px;background:var(--secondary-background-color)}
+    .ve-trip-route-zoom{position:absolute;inset-inline-end:8px;top:8px;display:flex;flex-direction:column;gap:6px}
+    .ve-trip-route-zoom button{font:inherit;font-size:18px;line-height:1;width:40px;height:40px;color:var(--primary-text-color);background:var(--card-background-color,var(--primary-background-color));border:1px solid var(--divider-color);border-radius:999px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+    .ve-trip-route-zoom button:disabled{opacity:.45;cursor:default}
+    .ve-trip-route-hint{margin:4px 0 0;color:var(--secondary-text-color);font-size:11px}
     .ve-trip-route-bg{fill:var(--secondary-background-color)}
     .ve-trip-route-casing{fill:none;stroke:#fff;stroke-opacity:.85;stroke-width:7;stroke-linejoin:round;stroke-linecap:round}
     .ve-trip-route-line{fill:none;stroke:var(--primary-color);stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
@@ -610,5 +717,5 @@ export function renderRecentTrips(card,block){
     ${pickerHtml}
     ${summaryHtml}
     ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(card.t(message))}</small>`}
-    ${(trips.some(trip=>trip.consumption!==undefined)||summary?.consumption!==undefined)?`<p class="ve-trip-note">${escape(card.t('Consumo estimado según la caída de batería.'))}</p>`:''}</details>`;
+    ${(trips.some(trip=>trip.consumption!==undefined)||summary?.consumption!==undefined)?`<p class="ve-trip-note">${escape(card.t('Consumo estimado según la caída de batería.'))}</p>`:''}</details>${renderTripRouteModal(card,block,date)}`;
 }

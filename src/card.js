@@ -6,7 +6,7 @@ import {language,translate,standardLabel} from './i18n.js';
 import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
 import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles,parkedHistoryDays,parkedEnabled,parkedOptions,parkedTodayFromHistory} from './battery.js';
-import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,tripDayPickerEnabled,validTripDay,tripsForDay,tripDayCacheKey,tripLocalDate} from './trips.js';
+import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,tripDayPickerEnabled,validTripDay,tripsForDay,tripDayCacheKey,tripLocalDate,routeMapLayout,routeMapSvg,zoomRouteMapView,panRouteMapView,ROUTE_MAP_MIN_ZOOM,ROUTE_MAP_MAX_ZOOM,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT} from './trips.js';
 import './editor.js';
 
 const defaultVehicleImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 230"><g fill="none" stroke="#82919c" stroke-width="5" stroke-linejoin="round"><path fill="#82919c" fill-opacity=".23" d="M44 148l7-27 48-14 40-34q11-10 29-10h75q20 0 31 12l31 33 37 10q14 4 16 19l2 18H44z"/><path d="m110 110 39-32h58v32zm110-32h22q14 0 23 10l20 22h-65z"/><circle cx="109" cy="154" r="22" fill="#38434b"/><circle cx="300" cy="154" r="22" fill="#38434b"/></g></svg>');
@@ -1043,6 +1043,159 @@ export class VEBuilderCard extends HTMLElement {
       this._dirty=true;
       this.render();
     }));
+    // Enlarged route map: clicking the inline map opens a modal
+    // reusing the already loaded points (no new history request).
+    // The view lives on the card, so sensor re-renders keep the
+    // modal open with its zoom and pan; gestures redraw only the
+    // modal SVG so pointer capture survives the move.
+    const dropFailedTiles=root=>root.querySelectorAll('.ve-trip-route-tile')
+      .forEach(tile=>tile.addEventListener('error',()=>tile.remove()));
+    this.shadowRoot.querySelectorAll('[data-trip-route-map]').forEach(button=>
+      button.addEventListener('click',()=>{
+        const blockId=button.dataset.tripRouteMap,start=Number(button.dataset.tripStart);
+        const block=this.config.blocks.find(item=>item.id===blockId);
+        const trip=block?this.tripByStart(block,start):undefined;
+        if(!block||!trip)return;
+        const key=tripRouteKey(blockId,tripRouteSource(tripOptions(block)),trip);
+        const points=this._tripRoutes?.get(key)?.points??[];
+        const layout=routeMapLayout(points,
+          {width:ROUTE_MAP_MODAL_WIDTH,height:ROUTE_MAP_MODAL_HEIGHT});
+        if(!layout)return;
+        this._tripRouteModal={blockId,start:trip.start,end:trip.end,
+          distance:trip.distance,distanceUnit:trip.distanceUnit,points,
+          view:{zoom:layout.zoom,center:layout.center}};
+        this._tripRouteModalFocus=true;
+        this._dirty=true;
+        this.render();
+      }));
+    const modalBackdrop=this.shadowRoot.querySelector?.('[data-trip-route-modal]');
+    if(modalBackdrop&&this._tripRouteModal){
+      const closeModal=()=>{
+        const blockId=this._tripRouteModal?.blockId;
+        this._tripRouteModal=undefined;
+        this._tripRouteModalReturnFocus=blockId;
+        this._dirty=true;
+        this.render();
+      };
+      modalBackdrop.addEventListener('click',event=>{
+        if(event.target===modalBackdrop)closeModal();
+      });
+      modalBackdrop.addEventListener('keydown',event=>{
+        if(event.key==='Escape'){event.preventDefault();closeModal();}
+      });
+      modalBackdrop.querySelector('[data-trip-route-close]')
+        ?.addEventListener('click',closeModal);
+      const mapHost=modalBackdrop.querySelector('[data-trip-route-modal-map]');
+      const applyView=view=>{
+        const modal=this._tripRouteModal;
+        if(!modal||!mapHost)return;
+        if(view.zoom===modal.view.zoom
+          &&Math.abs(view.center.x-modal.view.center.x)<1e-12
+          &&Math.abs(view.center.y-modal.view.center.y)<1e-12)return;
+        modal.view=view;
+        const svg=mapHost.querySelector('svg');
+        if(svg){
+          const holder=document.createElement('div');
+          holder.innerHTML=routeMapSvg(this,modal.points,view,
+            ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT);
+          svg.replaceWith(holder.firstElementChild);
+          dropFailedTiles(mapHost);
+        }
+        modalBackdrop.querySelectorAll('[data-trip-route-zoom]').forEach(button=>{
+          button.disabled=Number(button.dataset.tripRouteZoom)>0
+            ?view.zoom>=ROUTE_MAP_MAX_ZOOM:view.zoom<=ROUTE_MAP_MIN_ZOOM;
+        });
+      };
+      modalBackdrop.querySelectorAll('[data-trip-route-zoom]').forEach(button=>
+        button.addEventListener('click',()=>applyView(zoomRouteMapView(
+          this._tripRouteModal.view,Number(button.dataset.tripRouteZoom),
+          ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT))));
+      if(mapHost){
+        const anchorOf=event=>{
+          const rect=mapHost.getBoundingClientRect();
+          return {x:(event.clientX-rect.left)/rect.width*ROUTE_MAP_MODAL_WIDTH,
+            y:(event.clientY-rect.top)/rect.height*ROUTE_MAP_MODAL_HEIGHT,
+            scaleX:ROUTE_MAP_MODAL_WIDTH/rect.width,
+            scaleY:ROUTE_MAP_MODAL_HEIGHT/rect.height};
+        };
+        mapHost.addEventListener('wheel',event=>{
+          event.preventDefault();
+          applyView(zoomRouteMapView(this._tripRouteModal.view,
+            event.deltaY<0?1:-1,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT,
+            anchorOf(event)));
+        },{passive:false});
+        mapHost.addEventListener('dblclick',event=>{
+          event.preventDefault();
+          applyView(zoomRouteMapView(this._tripRouteModal.view,1,
+            ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT,anchorOf(event)));
+        });
+        // Drag to pan (mouse or one finger); two fingers pinch to
+        // zoom around their midpoint. Pointer capture on the host
+        // keeps the gesture even when the SVG is redrawn.
+        const pointers=new Map();
+        let gesture=null;
+        mapHost.addEventListener('pointerdown',event=>{
+          if(event.target.closest('[data-trip-route-zoom]'))return;
+          mapHost.setPointerCapture?.(event.pointerId);
+          pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+          const points=[...pointers.values()];
+          gesture={view:this._tripRouteModal.view,
+            x:event.clientX,y:event.clientY,
+            distance:points.length===2
+              ?Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y):0,
+            mid:points.length===2
+              ?{clientX:(points[0].x+points[1].x)/2,
+                clientY:(points[0].y+points[1].y)/2}:null};
+        });
+        mapHost.addEventListener('pointermove',event=>{
+          if(!pointers.has(event.pointerId)||!gesture)return;
+          pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+          const points=[...pointers.values()];
+          if(points.length===2&&gesture.distance>0){
+            const distance=Math.hypot(points[0].x-points[1].x,
+              points[0].y-points[1].y);
+            const mid={clientX:(points[0].x+points[1].x)/2,
+              clientY:(points[0].y+points[1].y)/2};
+            const anchor=anchorOf(mid);
+            const zoomed=zoomRouteMapView(gesture.view,
+              Math.round(Math.log2(distance/gesture.distance)),
+              ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT,anchor);
+            applyView(panRouteMapView(zoomed,
+              (mid.clientX-gesture.mid.clientX)*anchor.scaleX,
+              (mid.clientY-gesture.mid.clientY)*anchor.scaleY,
+              ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT));
+          }else if(points.length===1){
+            const anchor=anchorOf(event);
+            applyView(panRouteMapView(gesture.view,
+              (event.clientX-gesture.x)*anchor.scaleX,
+              (event.clientY-gesture.y)*anchor.scaleY,
+              ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT));
+          }
+        });
+        const endPointer=event=>{
+          pointers.delete(event.pointerId);
+          if(!pointers.size)gesture=null;
+          else{
+            // One finger left after a pinch: restart the drag from
+            // here so the map does not jump.
+            const [point]=pointers.values();
+            gesture={view:this._tripRouteModal.view,
+              x:point.x,y:point.y,distance:0,mid:null};
+          }
+        };
+        mapHost.addEventListener('pointerup',endPointer);
+        mapHost.addEventListener('pointercancel',endPointer);
+      }
+      if(this._tripRouteModalFocus){
+        this._tripRouteModalFocus=false;
+        modalBackdrop.querySelector('[data-trip-route-close]')?.focus();
+      }
+    }else if(this._tripRouteModalReturnFocus){
+      const blockId=this._tripRouteModalReturnFocus;
+      this._tripRouteModalReturnFocus=undefined;
+      this.shadowRoot.querySelector?.(
+        `[data-trip-route-map="${CSS.escape(blockId)}"]`)?.focus();
+    }
     this.shadowRoot.querySelectorAll('[data-trip-day]').forEach(input=>{
       const blockId=input.dataset.tripDay;
       // Keep the half-typed date across sensor re-renders without

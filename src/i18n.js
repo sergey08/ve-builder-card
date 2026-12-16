@@ -2730,7 +2730,12 @@ for(const [key,labels] of Object.entries({
   'Últimos días':['Last days','Últimos dias','Derniers jours','Letzte Tage','Ultimi giorni','Laatste dagen'],
   'No hay viajes en este día.':['No trips on this day.','Sem viagens neste dia.','Aucun trajet ce jour-là.','Keine Fahrten an diesem Tag.','Nessun viaggio in questo giorno.','Geen ritten op deze dag.'],
   'Resumen del día':['Day summary','Resumo do dia','Résumé du jour','Tageszusammenfassung','Riepilogo del giorno','Dagsamenvatting'],
-  'Mostrar selector de día':['Show day picker','Mostrar seletor de dia','Afficher le sélecteur de jour','Tagesauswahl anzeigen','Mostra selettore del giorno','Dagkiezer tonen']
+  'Mostrar selector de día':['Show day picker','Mostrar seletor de dia','Afficher le sélecteur de jour','Tagesauswahl anzeigen','Mostra selettore del giorno','Dagkiezer tonen'],
+  'Ampliar mapa de la ruta':['Enlarge route map','Ampliar mapa da rota','Agrandir la carte d’itinéraire','Routenkarte vergrößern','Ingrandisci mappa del percorso','Routekaart vergroten'],
+  'Cerrar':['Close','Fechar','Fermer','Schließen','Chiudi','Sluiten'],
+  'Acercar':['Zoom in','Ampliar','Zoomer','Vergrößern','Ingrandisci','Inzoomen'],
+  'Alejar':['Zoom out','Reduzir','Dézoomer','Verkleinern','Rimpicciolisci','Uitzoomen'],
+  'Arrastra para desplazar · rueda o pellizco para acercar':['Drag to pan · scroll or pinch to zoom','Arrasta para deslocar · roda ou pinça para ampliar','Glisser pour déplacer · molette ou pincement pour zoomer','Ziehen zum Verschieben · Rad oder Pinch zum Zoomen','Trascina per spostare · rotella o pizzico per ingrandire','Sleep om te verplaatsen · scroll of knijp om te zoomen']
 })){
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
-import {tripsEnabled,tripCount,tripDays,tripSummaryDays,tripsSummary,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,routeMapLayout,tripDayPickerEnabled,tripDayWindow,validTripDay,tripsForDay,tripsDaySummary,tripDayCacheKey,tripLocalDate} from '../src/trips.js';
+import {tripsEnabled,tripCount,tripDays,tripSummaryDays,tripsSummary,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,routeMapLayout,tripDayPickerEnabled,tripDayWindow,validTripDay,tripsForDay,tripsDaySummary,tripDayCacheKey,tripLocalDate,clampRouteMapView,zoomRouteMapView,panRouteMapView,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT} from '../src/trips.js';
 import {translate,missingTranslations} from '../src/i18n.js';
 import {exportCard,inspectCardImport} from '../src/transfer.js';
 
@@ -188,7 +188,9 @@ test('trip strings are translated in every supported language',()=>{
     'Sin datos de ubicación para este viaje.','Mapa de la ruta del viaje',
     'Inicio de la ruta','Fin de la ruta','Entidad de ubicación para rutas (opcional)',
     'Sensor de latitud para rutas (opcional)','Sensor de longitud para rutas (opcional)','Buscar un día','Últimos días',
-    'No hay viajes en este día.','Resumen del día','Mostrar selector de día'];
+    'No hay viajes en este día.','Resumen del día','Mostrar selector de día',
+    'Ampliar mapa de la ruta','Cerrar','Acercar','Alejar',
+    'Arrastra para desplazar · rueda o pellizco para acercar'];
   // A Portuguese cognate is legitimately identical to Spanish.
   const identical={pt:['Sensor de marcha (opcional)'],it:['Consumo medio']};
   for(const lang of ['en','pt','fr','de','it','nl'])
@@ -569,6 +571,108 @@ test('route button and map render only with a location entity',()=>{
   assert.match(state({error:true}),/Ruta no disponible\./);
   assert.match(state({points:[{lat:40,lon:-3,time:T}]}),
     /Sin datos de ubicación para este viaje\./);
+});
+
+test('route map modal view zooms and pans within bounds',()=>{
+  const points=[
+    {lat:40.40,lon:-3.70,time:T},{lat:40.45,lon:-3.65,time:T+min},
+    {lat:40.50,lon:-3.60,time:T+2*min}
+  ];
+  const fitted=routeMapLayout(points,
+    {width:ROUTE_MAP_MODAL_WIDTH,height:ROUTE_MAP_MODAL_HEIGHT});
+  const view={zoom:fitted.zoom,center:fitted.center};
+  // Zoom in/out by whole levels, clamped to the provider range.
+  const zoomed=zoomRouteMapView(view,1);
+  assert.equal(zoomed.zoom,view.zoom+1);
+  assert.equal(zoomRouteMapView(zoomed,-1).zoom,view.zoom);
+  assert.equal(zoomRouteMapView({zoom:17,center:{x:.5,y:.5}},1).zoom,17);
+  assert.equal(zoomRouteMapView({zoom:2,center:{x:.5,y:.5}},-1).zoom,2);
+  assert.equal(clampRouteMapView({zoom:99,center:{x:.5,y:.5}}).zoom,17);
+  assert.equal(clampRouteMapView({zoom:0,center:{x:.5,y:.5}}).zoom,2);
+  // Zooming around an anchor keeps the anchored place in place:
+  // the route start stays at the same viewport pixel.
+  const anchor={x:fitted.start.x,y:fitted.start.y};
+  const anchored=zoomRouteMapView(view,2,
+    ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT,anchor);
+  const relayout=routeMapLayout(points,{width:ROUTE_MAP_MODAL_WIDTH,
+    height:ROUTE_MAP_MODAL_HEIGHT,zoom:anchored.zoom,center:anchored.center});
+  assert.ok(Math.abs(relayout.start.x-anchor.x)<1,relayout.start.x);
+  assert.ok(Math.abs(relayout.start.y-anchor.y)<1,relayout.start.y);
+  // Tiles follow the zoom level and stay capped.
+  for(const tile of relayout.tiles)
+    assert.match(tile.url,new RegExp(
+      `^https://[abc]\\.tile\\.opentopomap\\.org/${anchored.zoom}/\\d+/\\d+\\.png$`));
+  assert.ok(relayout.tiles.length<=30);
+  // Panning follows the drag and stops at the world edges.
+  const panned=panRouteMapView(view,120,-60);
+  assert.ok(panned.center.x<view.center.x);
+  assert.ok(panned.center.y>view.center.y);
+  const world=256*2**view.zoom;
+  assert.ok(Math.abs((view.center.x-panned.center.x)-120/world)<1e-12);
+  const edge=panRouteMapView({zoom:10,center:{x:.5,y:.5}},1e9,1e9);
+  const marginX=ROUTE_MAP_MODAL_WIDTH/2/(256*2**10);
+  const marginY=ROUTE_MAP_MODAL_HEIGHT/2/(256*2**10);
+  assert.ok(Math.abs(edge.center.x-marginX)<1e-12,edge.center.x);
+  assert.ok(Math.abs(edge.center.y-marginY)<1e-12,edge.center.y);
+  const otherEdge=panRouteMapView({zoom:10,center:{x:.5,y:.5}},-1e9,-1e9);
+  assert.ok(Math.abs(otherEdge.center.x-(1-marginX))<1e-12);
+  assert.ok(Math.abs(otherEdge.center.y-(1-marginY))<1e-12);
+});
+
+test('route map opens enlarged in a modal and closes back',()=>{
+  const trips=buildTrips(history,options,{odometer:'km',speed:'km/h'});
+  const trip=trips[0];
+  const block={id:'stats',type:'statistics',statistics:{trips:
+    {...options,location_entity:'device_tracker.car'}}};
+  const points=routePointsFromHistory(routeRows(
+    [180,40.40,-3.70],[182,40.45,-3.65],[185,40.50,-3.60]
+  ),{start:trip.start,end:trip.end});
+  const card=extra=>({lang:'es',_hass:{config:{time_zone:'UTC'}},
+    t:value=>translate(value,'es'),
+    _recentTrips:new Map([['stats',{trips}]]),
+    _tripRouteOpen:new Map([['stats',trip.start]]),
+    _tripRoutes:new Map([[tripRouteKey('stats','device_tracker.car',trip),{points}]]),
+    ...extra});
+  // The inline map is a button that opens the enlarged view.
+  const inline=renderRecentTrips(card({}),block);
+  assert.match(inline,/data-trip-route-map="stats"/);
+  assert.match(inline,/aria-label="Ampliar mapa de la ruta"/);
+  assert.doesNotMatch(inline,/data-trip-route-modal/);
+  // Open modal: dialog, title with distance, close and zoom
+  // controls, big map, legend and attribution; the inline route
+  // and its open state are still there underneath.
+  const fitted=routeMapLayout(points,
+    {width:ROUTE_MAP_MODAL_WIDTH,height:ROUTE_MAP_MODAL_HEIGHT});
+  const modal={blockId:'stats',start:trip.start,end:trip.end,
+    distance:trip.distance,distanceUnit:trip.distanceUnit,points,
+    view:{zoom:fitted.zoom,center:fitted.center}};
+  const open=renderRecentTrips(card({_tripRouteModal:modal}),block);
+  assert.match(open,/data-trip-route-modal="stats"/);
+  assert.match(open,/role="dialog" aria-modal="true"/);
+  assert.match(open,/data-trip-route-close/);
+  assert.match(open,/aria-label="Cerrar"/);
+  assert.match(open,/data-trip-route-zoom="1"/);
+  assert.match(open,/data-trip-route-zoom="-1"/);
+  assert.match(open,/aria-label="Acercar"/);
+  assert.match(open,/aria-label="Alejar"/);
+  assert.match(open,new RegExp(
+    `<svg viewBox="0 0 ${ROUTE_MAP_MODAL_WIDTH} ${ROUTE_MAP_MODAL_HEIGHT}"`));
+  assert.match(open,/Inicio de la ruta/);
+  assert.match(open,/© OpenTopoMap/);
+  assert.match(open,/Ocultar ruta/);
+  // Zoom buttons disable at the provider limits.
+  const maxed=renderRecentTrips(card({_tripRouteModal:
+    {...modal,view:{zoom:17,center:{x:.5,y:.5}}}}),block);
+  assert.match(maxed,/data-trip-route-zoom="1"[^>]* disabled/);
+  assert.doesNotMatch(maxed,/data-trip-route-zoom="-1"[^>]* disabled/);
+  const mined=renderRecentTrips(card({_tripRouteModal:
+    {...modal,view:{zoom:2,center:{x:.5,y:.5}}}}),block);
+  assert.match(mined,/data-trip-route-zoom="-1"[^>]* disabled/);
+  // A modal for another block does not render here, and closing
+  // (no modal state) returns to the inline map alone.
+  assert.doesNotMatch(renderRecentTrips(card({_tripRouteModal:
+    {...modal,blockId:'other'}}),block),/data-trip-route-modal/);
+  assert.doesNotMatch(inline,/role="dialog"/);
 });
 
 test('a calendar day is bounded in the Home Assistant time zone',()=>{
