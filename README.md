@@ -27,6 +27,7 @@ statistics:
     soc_entity: sensor.battery_level        # optional, start/end battery
     speed_entity: sensor.speed              # optional, moving time and max speed
     shift_entity: sensor.gear               # optional, D/R to P segmentation
+    location_entity: device_tracker.car     # optional, per-trip route map
     count: 5                                # trips to show (1-20)
     days: 10                                # days back (1-30)
     usable_battery_kwh: 87.5                # optional, enables consumption estimate
@@ -35,6 +36,8 @@ statistics:
 ```
 
 Each figure appears only when its source is configured. Consumption is an estimate from the battery drop and the usable capacity, so it is coarse on short trips with whole-percent battery readings. The list depends on how much state history Recorder retains. At the top of the section, a summary of the last `summary_days` days (7 by default, 1-30, or fewer when `days` is smaller) shows the total distance, number of trips, distance-weighted average consumption and longest trip, calculated over every trip in the period rather than only the visible ones; hide it with `show_summary: false` or in the visual editor, where the summary period is configurable too.
+
+With an optional `location_entity` — a `device_tracker` (or `person`) with `latitude`/`longitude` attributes — each trip gains a **View route** button that draws its journey on a map: OpenStreetMap tiles with the route, start and end markers, fitted to the trip. The route is rebuilt from that entity's Home Assistant history in the trip window, only when you open it, and depends on how much history Recorder retains and how often your integration reports position; trips with fewer than two distinct positions show a discreet no-data message instead. Privacy: the map tiles are requested from OpenStreetMap, which receives the area of the route being viewed (tile coordinates only, no account or API key); if the tiles cannot load, the route is still drawn over a neutral background. Coordinates are never stored in the card configuration or in exports.
 
 **Recent trips** and **Recent charges** share the same look and are both collapsible like Parked consumption: closed by default showing the last trip or charge, and they keep their open or closed state across sensor updates.
 

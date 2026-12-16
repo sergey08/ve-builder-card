@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
-import {tripsEnabled,tripCount,tripDays,tripSummaryDays,tripsSummary,buildTrips,renderRecentTrips} from '../src/trips.js';
+import {tripsEnabled,tripCount,tripDays,tripSummaryDays,tripsSummary,buildTrips,renderRecentTrips,tripRouteKey,routePointsFromHistory,decimateRoutePoints,routeMapLayout} from '../src/trips.js';
 import {translate,missingTranslations} from '../src/i18n.js';
 import {exportCard,inspectCardImport} from '../src/transfer.js';
 
@@ -158,15 +158,17 @@ test('rendered list honours count and reports empty or loading states',()=>{
 });
 
 test('trips configuration survives export and clears entities when sharing',()=>{
-  const config={blocks:[{id:'stats',type:'statistics',statistics:{trips:{...options,show_summary:false,summary_days:30}}}]};
+  const config={blocks:[{id:'stats',type:'statistics',statistics:{trips:{...options,show_summary:false,summary_days:30,location_entity:'device_tracker.car'}}}]};
   const {config:imported}=inspectCardImport(exportCard(config));
   assert.equal(imported.blocks[0].statistics.trips.odometer_entity,'sensor.odometer');
   assert.equal(imported.blocks[0].statistics.trips.usable_battery_kwh,87.5);
   assert.equal(imported.blocks[0].statistics.trips.show_summary,false);
   assert.equal(imported.blocks[0].statistics.trips.summary_days,30);
+  assert.equal(imported.blocks[0].statistics.trips.location_entity,'device_tracker.car');
   const shared=JSON.parse(exportCard(config,{includeEntities:false}));
   assert.equal(shared.card.blocks[0].statistics.trips.odometer_entity,'');
   assert.equal(shared.card.blocks[0].statistics.trips.shift_entity,'');
+  assert.equal(shared.card.blocks[0].statistics.trips.location_entity,'');
 });
 
 test('trip strings are translated in every supported language',()=>{
@@ -176,7 +178,10 @@ test('trip strings are translated in every supported language',()=>{
     'Mostrar viajes recientes','Sensor de velocidad (opcional)','Sensor de marcha (opcional)',
     'Viajes a mostrar','Días hacia atrás','Capacidad útil de la batería · kWh (opcional)','Último viaje',
     'Resumen · últimos {days} días','Resumen · último día','Distancia total','Número de viajes',
-    'Consumo medio','Viaje más largo','Mostrar resumen de viajes','Días del resumen de viajes'];
+    'Consumo medio','Viaje más largo','Mostrar resumen de viajes','Días del resumen de viajes',
+    'Ver ruta','Ocultar ruta','Cargando ruta…','Ruta no disponible.',
+    'Sin datos de ubicación para este viaje.','Mapa de la ruta del viaje',
+    'Inicio de la ruta','Fin de la ruta','Entidad de ubicación para rutas (opcional)'];
   // A Portuguese cognate is legitimately identical to Spanish.
   const identical={pt:['Sensor de marcha (opcional)'],it:['Consumo medio']};
   for(const lang of ['en','pt','fr','de','it','nl'])
@@ -359,4 +364,126 @@ test('recent trips collapses and keeps its open state across updates',()=>{
   card.hass=hass('22081');
   assert.match(card.shadowRoot.innerHTML,/data-recent-trips="stats">/);
   assert.doesNotMatch(card.shadowRoot.innerHTML,/data-recent-trips="stats" open>/);
+});
+
+// Synthetic coordinates only: no real location ever enters the tests.
+const routeRows=(...entries)=>entries.map(([offset,lat,lon])=>({
+  s:'not_home',lu:(T+offset*min)/1000,
+  ...(lat===undefined?{}:{a:{latitude:lat,longitude:lon}})
+}));
+
+test('route points parse compressed attribute history with carry-forward',()=>{
+  // minimal_response shape: attributes only appear when they change,
+  // so a row without `a` keeps the last known position.
+  const points=routePointsFromHistory(routeRows(
+    [-30,40.000,-3.000],[-5,40.001,-3.001],[2,40.010,-3.010],[4],
+    [10,40.020,-3.005],[10,40.020,-3.005],[20,40.030,-3.000],
+    [45,40.031,-3.000],[90,41.000,-4.000]
+  ),{start:T,end:T+38*min});
+  // Nearest point before the start and after the end are kept, the
+  // far-away ones are not, and duplicates collapse.
+  assert.deepEqual(points.map(point=>[point.lat,point.lon]),[
+    [40.001,-3.001],[40.010,-3.010],[40.020,-3.005],[40.030,-3.000],[40.031,-3.000]
+  ]);
+  // Full (non-minimal) rows work too.
+  const full=routePointsFromHistory([
+    {state:'home',attributes:{latitude:40,longitude:-3},last_updated:new Date(T).toISOString()},
+    {state:'not_home',attributes:{latitude:40.01,longitude:-3.01},last_updated:new Date(T+10*min).toISOString()}
+  ],{start:T,end:T+38*min});
+  assert.equal(full.length,2);
+  // A lone GPS jump far from both neighbours is dropped.
+  const glitch=routePointsFromHistory(routeRows(
+    [0,40.000,-3.000],[5,41.500,-4.500],[10,40.010,-3.010]
+  ),{start:T,end:T+38*min});
+  assert.equal(glitch.length,2);
+  // No usable positions: empty, never fictitious points.
+  assert.deepEqual(routePointsFromHistory(routeRows([0],[5]),{start:T,end:T+38*min}),[]);
+  assert.deepEqual(routePointsFromHistory(undefined,{start:T,end:T+38*min}),[]);
+  assert.equal(routePointsFromHistory(routeRows([0,40,-3],[5,40,-3]),
+    {start:T,end:T+38*min}).length,1);
+});
+
+test('route decimation keeps the shape and the endpoints',()=>{
+  const many=Array.from({length:5000},(_,index)=>({
+    lat:40+index*0.0001+Math.sin(index/50)*0.01,
+    lon:-3+index*0.0001,
+    time:T+index*1000
+  }));
+  const decimated=decimateRoutePoints(many,500);
+  assert.ok(decimated.length<=500,decimated.length);
+  assert.ok(decimated.length>10,decimated.length);
+  assert.equal(decimated[0],many[0]);
+  assert.equal(decimated.at(-1),many.at(-1));
+  // The sine peaks survive simplification.
+  const peak=Math.max(...many.map(point=>point.lat-(40+(point.lon+3))));
+  const keptPeak=Math.max(...decimated.map(point=>point.lat-(40+(point.lon+3))));
+  assert.ok(keptPeak>peak*0.8,`${keptPeak} vs ${peak}`);
+  assert.deepEqual(decimateRoutePoints(many.slice(0,3),500),many.slice(0,3));
+});
+
+test('route map layout fits the route over OpenStreetMap tiles',()=>{
+  const points=[
+    {lat:40.40,lon:-3.70,time:T},{lat:40.45,lon:-3.65,time:T+min},
+    {lat:40.50,lon:-3.60,time:T+2*min}
+  ];
+  const layout=routeMapLayout(points);
+  assert.ok(layout.zoom>=10&&layout.zoom<=16,layout.zoom);
+  assert.ok(layout.tiles.length>=1&&layout.tiles.length<=30);
+  for(const tile of layout.tiles)
+    assert.match(tile.url,new RegExp(`^https://tile\\.openstreetmap\\.org/${layout.zoom}/\\d+/\\d+\\.png$`));
+  for(const point of layout.points){
+    assert.ok(point.x>=20&&point.x<=620,point.x);
+    assert.ok(point.y>=20&&point.y<=340,point.y);
+  }
+  assert.deepEqual(layout.start,layout.points[0]);
+  assert.deepEqual(layout.end,layout.points.at(-1));
+  // A country-scale route zooms out instead of flooding tiles.
+  const long=routeMapLayout([{lat:36,lon:-6},{lat:43.5,lon:3}]);
+  assert.ok(long.zoom<layout.zoom);
+  assert.ok(long.tiles.length<=30);
+  // Fewer than two points: no map.
+  assert.equal(routeMapLayout([{lat:40,lon:-3}]),null);
+  assert.equal(routeMapLayout([]),null);
+});
+
+test('route button and map render only with a location entity',()=>{
+  const trips=buildTrips(history,options,{odometer:'km',speed:'km/h'});
+  const trip=trips[0];
+  const withLocation={...options,location_entity:'device_tracker.car'};
+  const block=tripsOptions=>({id:'stats',type:'statistics',statistics:{trips:tripsOptions}});
+  const card=extra=>({lang:'es',_hass:{config:{time_zone:'UTC'}},
+    t:value=>translate(value,'es'),
+    _recentTrips:new Map([['stats',{trips}]]),...extra});
+  // Without location_entity the list is exactly as before.
+  const plain=renderRecentTrips(card({}),block(options));
+  assert.doesNotMatch(plain,/Ver ruta|data-trip-route|tile\.openstreetmap/);
+  const closed=renderRecentTrips(card({}),block(withLocation));
+  assert.match(closed,/data-trip-route="stats"/);
+  assert.match(closed,/Ver ruta/);
+  assert.doesNotMatch(closed,/tile\.openstreetmap/);
+  // Open with cached points: tiles, route, markers and attribution.
+  const points=routePointsFromHistory(routeRows(
+    [180,40.40,-3.70],[182,40.45,-3.65],[185,40.50,-3.60]
+  ),{start:trip.start,end:trip.end});
+  const open=renderRecentTrips(card({
+    _tripRouteOpen:new Map([['stats',trip.start]]),
+    _tripRoutes:new Map([[tripRouteKey('stats','device_tracker.car',trip),{points}]])
+  }),block(withLocation));
+  assert.match(open,/Ocultar ruta/);
+  assert.match(open,/aria-expanded="true"/);
+  assert.match(open,/<svg viewBox="0 0 640 360"/);
+  assert.match(open,/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png/);
+  assert.match(open,/ve-trip-route-line/);
+  assert.match(open,/ve-trip-route-start/);
+  assert.match(open,/ve-trip-route-end/);
+  assert.match(open,/© OpenStreetMap contributors/);
+  // Loading, error and no-data states stay discreet.
+  const state=entry=>renderRecentTrips(card({
+    _tripRouteOpen:new Map([['stats',trip.start]]),
+    _tripRoutes:new Map([[tripRouteKey('stats','device_tracker.car',trip),entry]])
+  }),block(withLocation));
+  assert.match(state({loading:true}),/Cargando ruta…/);
+  assert.match(state({error:true}),/Ruta no disponible\./);
+  assert.match(state({points:[{lat:40,lon:-3,time:T}]}),
+    /Sin datos de ubicación para este viaje\./);
 });

@@ -114,3 +114,21 @@ test('suggestions only appear for empty fields and fill through the change callb
     globalThis.document=realDocument;
   }
 });
+
+test('location detection ranks named trackers with coordinates first',()=>{
+  const tracker=(value,attributes)=>({state:value,attributes});
+  const found=detectEntities({
+    'device_tracker.location_car':tracker('not_home',{latitude:40,longitude:-3,friendly_name:'Location'}),
+    'device_tracker.cryptic':tracker('not_home',{latitude:40,longitude:-3}),
+    'device_tracker.phone':tracker('home',{latitude:40,longitude:-3,friendly_name:'Phone'}),
+    'device_tracker.no_coords':tracker('home',{friendly_name:'Garage'}),
+    'sensor.latitude_car':tracker('40',{unit_of_measurement:'°'})
+  });
+  assert.equal(found.location[0],'device_tracker.location_car');
+  assert.ok(found.location.includes('device_tracker.cryptic'));
+  assert.ok(!found.location.includes('device_tracker.phone'));
+  assert.ok(!found.location.includes('device_tracker.no_coords'));
+  assert.ok(!found.location.includes('sensor.latitude_car'));
+  assert.equal(roleForEditorField('location_entity'),'location');
+  assert.equal(roleForFieldLabel('Entidad de ubicación para rutas (opcional)'),'location');
+});

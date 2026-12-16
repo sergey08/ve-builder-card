@@ -546,6 +546,7 @@ export class VEBuilderEditor extends HTMLElement {
         soc_entity:'Sensor de batería actual (opcional)',
         speed_entity:'Sensor de velocidad (opcional)',
         shift_entity:'Sensor de marcha (opcional)',
+        location_entity:'Entidad de ubicación para rutas (opcional)',
         count:'Viajes a mostrar',
         days:'Días hacia atrás',
         usable_battery_kwh:'Capacidad útil de la batería · kWh (opcional)',
@@ -565,6 +566,7 @@ export class VEBuilderEditor extends HTMLElement {
         const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,summary_days:7,...trips},[
           entity('odometer_entity','sensor'),entity('soc_entity','sensor'),
           entity('speed_entity','sensor'),entity('shift_entity',['sensor','select']),
+          entity('location_entity',['device_tracker','person']),
           numeric('count',1,20),numeric('days',1,30),bool('show_summary'),numeric('summary_days',1,30),
           numeric('usable_battery_kwh',0,300,0.1)
         ],updateTrips,{labels:tripLabels});
@@ -572,6 +574,9 @@ export class VEBuilderEditor extends HTMLElement {
         const hint=document.createElement('p');hint.className='muted';
         hint.textContent=this.t('Los viajes se reconstruyen del historial de Home Assistant: con sensor de marcha se usan los tramos en D/R hasta P; sin él, los incrementos del odómetro. La lista depende de cuánto historial conserve Recorder. El consumo solo se estima si indicas la capacidad útil.');
         tripsPanel.append(hint);
+        const routeHint=document.createElement('p');routeHint.className='muted';
+        routeHint.textContent=this.t('Con una entidad de ubicación (device_tracker con latitud y longitud) cada viaje muestra un botón «Ver ruta» con el mapa de su recorrido. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.');
+        tripsPanel.append(routeHint);
       }
     }else if(block.type==='expenses'){
       const charges=this.panel(panel,block.id+'-recent-charges','Cargas recientes');

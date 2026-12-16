@@ -27,6 +27,7 @@ statistics:
     soc_entity: sensor.nivel_bateria        # opcional, batería inicial/final
     speed_entity: sensor.velocidad          # opcional, tiempo en movimiento y velocidad máxima
     shift_entity: sensor.marcha             # opcional, segmentación D/R hasta P
+    location_entity: device_tracker.coche   # opcional, mapa de ruta por viaje
     count: 5                                # viajes a mostrar (1-20)
     days: 10                                # días hacia atrás (1-30)
     usable_battery_kwh: 87.5                # opcional, activa la estimación de consumo
@@ -35,6 +36,8 @@ statistics:
 ```
 
 Cada dato aparece solo si su fuente está configurada. El consumo es una estimación según la caída de batería y la capacidad útil, así que es grueso en viajes cortos con lecturas de batería en porcentaje entero. La lista depende de cuánto historial conserve Recorder. En la parte superior del apartado, un resumen de los últimos `summary_days` días (7 por defecto, 1-30, o menos si `days` es menor) muestra la distancia total, el número de viajes, el consumo medio ponderado por distancia y el viaje más largo, calculado sobre todos los viajes del periodo y no solo los visibles; se oculta con `show_summary: false` o en el editor visual, donde también se configura el periodo del resumen.
+
+Con una `location_entity` opcional —un `device_tracker` (o `person`) con atributos `latitude`/`longitude`— cada viaje gana un botón **Ver ruta** que dibuja su recorrido en un mapa: teselas de OpenStreetMap con la ruta y marcadores de inicio y fin, ajustado al viaje. La ruta se reconstruye del historial de esa entidad en Home Assistant durante la ventana del viaje, solo cuando la abres, y depende de cuánto historial conserve Recorder y de cada cuánto informe de posición tu integración; los viajes con menos de dos posiciones distintas muestran un aviso discreto de sin datos. Privacidad: las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta que estás viendo (solo coordenadas de tesela, sin cuenta ni clave API); si las teselas no cargan, la ruta se sigue dibujando sobre fondo neutro. Las coordenadas nunca se guardan en la configuración de la tarjeta ni en las exportaciones.
 
 **Viajes recientes** y **Cargas recientes** comparten el mismo aspecto y ambos son desplegables como Consumo en estacionamiento: cerrados por defecto mostrando el último viaje o la última carga, y conservan su estado abierto o cerrado ante actualizaciones de sensores.
 

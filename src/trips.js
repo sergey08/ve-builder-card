@@ -2,8 +2,10 @@ import {escape,format,number} from './core.js';
 
 // Recent trips ("Viajes recientes") is opt-in per Statistics block:
 // block.statistics.trips = {enabled, odometer_entity, soc_entity,
-// speed_entity, shift_entity, count, days, usable_battery_kwh,
-// show_summary, summary_days}. The summary (last `summary_days`,
+// speed_entity, shift_entity, location_entity, count, days,
+// usable_battery_kwh, show_summary, summary_days}. The optional
+// location_entity (a device_tracker with latitude/longitude
+// attributes) adds a per-trip route map. The summary (last `summary_days`,
 // 7 by default, or fewer when `days` is smaller) is shown unless
 // show_summary is false.
 // Integrations rarely expose trip entities, so trips are rebuilt from
@@ -182,6 +184,183 @@ export function buildTrips(history,options={},units={}){
   });
   return trips.reverse();
 }
+// --- Trip route map -------------------------------------------------
+// The route is rebuilt on demand from the location entity history in
+// the trip window. Home Assistant's history/history_during_period
+// with minimal_response and significant_changes_only:false returns
+// compressed rows {s, a, lu} where `a` carries the attributes; the
+// attributes may only be present when they change, so the last known
+// latitude/longitude is carried forward across rows. Full rows
+// ({state, attributes, last_updated}) are accepted too. Coordinates
+// only ever live in memory for rendering: they are never stored in
+// the configuration or exported.
+export function tripRouteKey(blockId,locationEntity,trip){
+  return [blockId,locationEntity,trip?.start,trip?.end].join('|');
+}
+const routeDistanceM=(a,b)=>{
+  const lat=(a.lat+b.lat)/2*Math.PI/180;
+  const dx=(b.lon-a.lon)*Math.cos(lat)*111320;
+  const dy=(b.lat-a.lat)*110540;
+  return Math.hypot(dx,dy);
+};
+export function routePointsFromHistory(rows,window={}){
+  const start=window.start??-Infinity,end=window.end??Infinity;
+  const margin=window.marginMs??15*60000;
+  let lat=null,lon=null;
+  const all=[];
+  const sorted=[...(rows??[])].map(row=>{
+    const timestamp=row.lu??row.last_updated??row.lc??row.last_changed;
+    return {row,time:typeof timestamp==='number'?timestamp*1000:Date.parse(timestamp)};
+  }).filter(item=>Number.isFinite(item.time)).sort((a,b)=>a.time-b.time);
+  for(const {row,time} of sorted){
+    const attributes=row.a??row.attributes;
+    if(attributes&&typeof attributes==='object'){
+      const nextLat=number(attributes.latitude),nextLon=number(attributes.longitude);
+      if(nextLat!==null)lat=nextLat;
+      if(nextLon!==null)lon=nextLon;
+    }
+    if(lat===null||lon===null)continue;
+    if(lat<-90||lat>90||lon<-180||lon>180)continue;
+    all.push({lat,lon,time});
+  }
+  // Points inside the trip, plus the nearest known position just
+  // before the start and just after the end (trackers report
+  // sparsely, so the exact boundary rarely has its own reading).
+  const before=all.filter(point=>point.time<start&&point.time>=start-margin).at(-1);
+  const inside=all.filter(point=>point.time>=start&&point.time<=end);
+  const after=all.find(point=>point.time>end&&point.time<=end+margin);
+  const selected=[before,...inside,after].filter(Boolean);
+  // Drop a lone GPS jump far from both neighbours: it would wreck
+  // the zoom even though the vehicle never went there.
+  const cleaned=selected.filter((point,index)=>{
+    const previous=selected[index-1],next=selected[index+1];
+    if(!previous||!next)return true;
+    const legs=routeDistanceM(previous,point)+routeDistanceM(point,next);
+    return !(legs>3*routeDistanceM(previous,next)+5000
+      &&routeDistanceM(previous,point)>2500&&routeDistanceM(point,next)>2500);
+  });
+  // Consecutive duplicates (parked readings) add nothing.
+  return cleaned.filter((point,index)=>
+    index===0||routeDistanceM(cleaned[index-1],point)>2);
+}
+// Douglas-Peucker simplification in local metres, with a growing
+// tolerance until the route fits `maxPoints`; a plain stride is the
+// last resort for pathological tracks. Endpoints always survive.
+export function decimateRoutePoints(points,maxPoints=500){
+  const list=[...(points??[])];
+  if(list.length<=maxPoints)return list;
+  const meanLat=list.reduce((sum,point)=>sum+point.lat,0)/list.length;
+  const projected=list.map(point=>({
+    point,
+    x:point.lon*Math.cos(meanLat*Math.PI/180)*111320,
+    y:point.lat*110540
+  }));
+  const simplify=epsilon=>{
+    const keep=new Array(projected.length).fill(false);
+    keep[0]=keep[projected.length-1]=true;
+    const stack=[[0,projected.length-1]];
+    while(stack.length){
+      const [first,last]=stack.pop();
+      const a=projected[first],b=projected[last];
+      const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy)||1;
+      let worst=-1,worstDistance=epsilon;
+      for(let index=first+1;index<last;index++){
+        const item=projected[index];
+        const distance=Math.abs(dy*item.x-dx*item.y+b.x*a.y-b.y*a.x)/length;
+        if(distance>worstDistance){worstDistance=distance;worst=index;}
+      }
+      if(worst>0){keep[worst]=true;stack.push([first,worst],[worst,last]);}
+    }
+    return projected.filter((_,index)=>keep[index]).map(item=>item.point);
+  };
+  for(let epsilon=5;epsilon<=5120;epsilon*=2){
+    const simplified=simplify(epsilon);
+    if(simplified.length<=maxPoints)return simplified;
+  }
+  const stride=Math.ceil(list.length/maxPoints);
+  const sampled=list.filter((_,index)=>index%stride===0);
+  if(sampled.at(-1)!==list.at(-1))sampled.push(list.at(-1));
+  return sampled;
+}
+// Web Mercator layout for an OpenStreetMap tile backdrop with an SVG
+// route on top. No map library, no API key: the tiles are plain
+// <image> elements inside the SVG, so when they cannot load (no
+// internet) the route still renders over the neutral background.
+// Zoom is the largest integer level whose bounds fit the viewport
+// with padding, capped so the tile count stays small.
+export function routeMapLayout(points,options={}){
+  const width=options.width??640,height=options.height??360,padding=options.padding??28;
+  const list=(points??[]).filter(point=>Number.isFinite(point?.lat)&&Number.isFinite(point?.lon));
+  if(list.length<2)return null;
+  const project=point=>{
+    const lat=Math.max(-85.0511,Math.min(85.0511,point.lat))*Math.PI/180;
+    return {x:(point.lon+180)/360,y:(1-Math.asinh(Math.tan(lat))/Math.PI)/2};
+  };
+  const projected=list.map(project);
+  const minX=Math.min(...projected.map(p=>p.x)),maxX=Math.max(...projected.map(p=>p.x));
+  const minY=Math.min(...projected.map(p=>p.y)),maxY=Math.max(...projected.map(p=>p.y));
+  let zoom=2,tiles=[];
+  for(let candidate=18;candidate>=2;candidate--){
+    const world=256*2**candidate;
+    if((maxX-minX)*world>width-2*padding||(maxY-minY)*world>height-2*padding)continue;
+    const originX=(minX+maxX)/2*world-width/2,originY=(minY+maxY)/2*world-height/2;
+    const tileX0=Math.floor(originX/256),tileX1=Math.floor((originX+width-1)/256);
+    const tileY0=Math.max(0,Math.floor(originY/256));
+    const tileY1=Math.min(2**candidate-1,Math.floor((originY+height-1)/256));
+    if((tileX1-tileX0+1)*(tileY1-tileY0+1)>30)continue;
+    zoom=candidate;
+    tiles=[];
+    for(let ty=tileY0;ty<=tileY1;ty++)for(let tx=tileX0;tx<=tileX1;tx++){
+      const wrapped=((tx%2**candidate)+2**candidate)%2**candidate;
+      tiles.push({x:wrapped,y:ty,left:tx*256-originX,top:ty*256-originY,
+        url:`https://tile.openstreetmap.org/${candidate}/${wrapped}/${ty}.png`});
+    }
+    break;
+  }
+  const world=256*2**zoom;
+  const originX=(minX+maxX)/2*world-width/2,originY=(minY+maxY)/2*world-height/2;
+  if(!tiles.length){
+    const tileX0=Math.floor(originX/256),tileX1=Math.floor((originX+width-1)/256);
+    const tileY0=Math.max(0,Math.floor(originY/256));
+    const tileY1=Math.min(2**zoom-1,Math.floor((originY+height-1)/256));
+    for(let ty=tileY0;ty<=tileY1;ty++)for(let tx=tileX0;tx<=tileX1;tx++){
+      const wrapped=((tx%2**zoom)+2**zoom)%2**zoom;
+      tiles.push({x:wrapped,y:ty,left:tx*256-originX,top:ty*256-originY,
+        url:`https://tile.openstreetmap.org/${zoom}/${wrapped}/${ty}.png`});
+    }
+  }
+  const pixels=projected.map(p=>({x:p.x*world-originX,y:p.y*world-originY}));
+  return {zoom,width,height,tiles,points:pixels,start:pixels[0],end:pixels.at(-1)};
+}
+function renderTripRoute(card,block,trip){
+  const options=tripOptions(block);
+  const entry=card._tripRoutes?.get(tripRouteKey(block.id,options.location_entity,trip));
+  if(!entry||entry.loading)
+    return `<p class="ve-trip-route-status" role="status">${escape(card.t('Cargando ruta…'))}</p>`;
+  if(entry.error)
+    return `<p class="ve-trip-route-status" role="status">${escape(card.t('Ruta no disponible.'))}</p>`;
+  const layout=routeMapLayout(entry.points??[]);
+  if(!layout)
+    return `<p class="ve-trip-route-status" role="status">${escape(card.t('Sin datos de ubicación para este viaje.'))}</p>`;
+  const round=value=>Math.round(value*10)/10;
+  const tiles=layout.tiles.map(tile=>
+    `<image href="${escape(tile.url)}" x="${round(tile.left)}" y="${round(tile.top)}" width="256" height="256" preserveAspectRatio="none"/>`).join('');
+  const line=layout.points.map(point=>`${round(point.x)},${round(point.y)}`).join(' ');
+  return `<div class="ve-trip-route">
+    <svg viewBox="0 0 ${layout.width} ${layout.height}" role="img" aria-label="${escape(card.t('Mapa de la ruta del viaje'))}">
+      <rect width="${layout.width}" height="${layout.height}" class="ve-trip-route-bg"/>
+      ${tiles}
+      <polyline points="${line}" class="ve-trip-route-casing"/>
+      <polyline points="${line}" class="ve-trip-route-line"/>
+      <circle cx="${round(layout.start.x)}" cy="${round(layout.start.y)}" r="7" class="ve-trip-route-start"/>
+      <circle cx="${round(layout.end.x)}" cy="${round(layout.end.y)}" r="7" class="ve-trip-route-end"/>
+    </svg>
+    <div class="ve-trip-route-meta">
+      <span><i class="ve-trip-route-dot ve-trip-route-dot-start"></i>${escape(card.t('Inicio de la ruta'))} · <i class="ve-trip-route-dot ve-trip-route-dot-end"></i>${escape(card.t('Fin de la ruta'))}</span>
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+    </div>
+  </div>`;
+}
 function tripDurationText(minutes,lang){
   if(minutes<60)return format(minutes,0,lang)+' min';
   const rest=minutes%60;
@@ -208,7 +387,13 @@ export function renderRecentTrips(card,block){
       ?format(trip.consumption,1,card.lang)+' kWh/100 '+trip.distanceUnit:'';
     const soc=trip.socStart!==undefined&&trip.socEnd!==undefined
       ?pct(trip.socStart)+' → '+pct(trip.socEnd):'';
-    return `<li><div><b>${escape(date.format(trip.start))}</b>${details?`<small>${escape(details)}</small>`:''}</div><div class="ve-recent-amount"><b>${escape(consumption)}</b>${soc?`<small class="ve-trip-soc">${escape(soc)}</small>`:''}</div></li>`;
+    // Optional route map: only with a configured location entity,
+    // toggled per trip and kept open across sensor updates.
+    const routeOpen=Boolean(tripOptions(block).location_entity)
+      &&card._tripRouteOpen?.get(block.id)===trip.start;
+    const routeButton=tripOptions(block).location_entity
+      ?`<button type="button" class="ve-trip-route-button" data-trip-route="${escape(block.id)}" data-trip-start="${trip.start}" aria-expanded="${routeOpen}">${escape(card.t(routeOpen?'Ocultar ruta':'Ver ruta'))}</button>`:'';
+    return `<li><div class="ve-trip-row"><div><b>${escape(date.format(trip.start))}</b>${details?`<small>${escape(details)}</small>`:''}${routeButton}</div><div class="ve-recent-amount"><b>${escape(consumption)}</b>${soc?`<small class="ve-trip-soc">${escape(soc)}</small>`:''}</div></div>${routeOpen?renderTripRoute(card,block,trip):''}</li>`;
   }).join('');
   const summary=tripOptions(block).show_summary===false
     ?null:tripsSummary(entry?.trips??[],tripSummaryDays(block));
@@ -240,7 +425,23 @@ export function renderRecentTrips(card,block){
     .ve-recent-trips .ve-trip-soc{color:var(--success-color,#43a047)}
     .ve-recent-trips h3,.ve-recent-trips ul{margin:0;padding:0}
     .ve-recent-trips h3{font-size:1em}
-    .ve-recent-trips li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--divider-color);list-style:none}
+    .ve-recent-trips li{padding:5px 0;border-bottom:1px solid var(--divider-color);list-style:none}
+    .ve-trip-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .ve-recent-trips .ve-trip-route-button{font:inherit;font-size:12px;color:var(--primary-color);background:transparent;border:1px solid var(--divider-color);border-radius:999px;padding:2px 10px;min-height:32px;margin-top:4px;cursor:pointer}
+    .ve-recent-trips .ve-trip-route-button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+    .ve-trip-route{margin-top:6px}
+    .ve-trip-route svg{display:block;width:100%;height:auto;border:1px solid var(--divider-color);border-radius:8px;background:var(--secondary-background-color)}
+    .ve-trip-route-bg{fill:var(--secondary-background-color)}
+    .ve-trip-route-casing{fill:none;stroke:#fff;stroke-opacity:.85;stroke-width:7;stroke-linejoin:round;stroke-linecap:round}
+    .ve-trip-route-line{fill:none;stroke:var(--primary-color);stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+    .ve-trip-route-start{fill:var(--success-color,#43a047);stroke:#fff;stroke-width:2.5}
+    .ve-trip-route-end{fill:var(--error-color,#db4437);stroke:#fff;stroke-width:2.5}
+    .ve-trip-route-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin-top:4px;font-size:11px;color:var(--secondary-text-color)}
+    .ve-trip-route-meta a{color:var(--secondary-text-color)}
+    .ve-trip-route-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:4px}
+    .ve-trip-route-dot-start{background:var(--success-color,#43a047)}
+    .ve-trip-route-dot-end{background:var(--error-color,#db4437)}
+    .ve-trip-route-status{margin:6px 0 2px;color:var(--secondary-text-color);font-size:12px}
     .ve-recent-trips li:last-child{border-bottom:0;padding-bottom:0}
     .ve-recent-trips small{display:block;color:var(--secondary-text-color);margin-top:1px;line-height:1.25}
     .ve-trip-note{margin:6px 0 0;color:var(--secondary-text-color);font-size:11px;line-height:1.4}

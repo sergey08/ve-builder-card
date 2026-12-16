@@ -6,7 +6,7 @@ import {language,translate,standardLabel} from './i18n.js';
 import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
 import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles,parkedHistoryDays,parkedEnabled,parkedOptions,parkedTodayFromHistory} from './battery.js';
-import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips} from './trips.js';
+import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips,tripRouteKey,routePointsFromHistory,decimateRoutePoints} from './trips.js';
 import './editor.js';
 
 const defaultVehicleImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 230"><g fill="none" stroke="#82919c" stroke-width="5" stroke-linejoin="round"><path fill="#82919c" fill-opacity=".23" d="M44 148l7-27 48-14 40-34q11-10 29-10h75q20 0 31 12l31 33 37 10q14 4 16 19l2 18H44z"/><path d="m110 110 39-32h58v32zm110-32h22q14 0 23 10l20 22h-65z"/><circle cx="109" cy="154" r="22" fill="#38434b"/><circle cx="300" cy="154" r="22" fill="#38434b"/></g></svg>');
@@ -658,6 +658,45 @@ export class VEBuilderCard extends HTMLElement {
       });
     }
   }
+  // Route maps are fetched on demand, only for the trip the user
+  // opened, and cached per trip so sensor updates never re-request
+  // history or re-render in a loop. A failed fetch stays cached as
+  // an error until the user closes and reopens the route.
+  syncTripRoutes(){
+    if(typeof this._hass.callWS!=='function')return;
+    this._tripRoutes??=new Map();
+    for(const block of this.config.blocks.filter(item=>item.type==='statistics')){
+      const options=tripOptions(block);
+      const openStart=this._tripRouteOpen?.get(block.id);
+      if(!options.location_entity||openStart===undefined)continue;
+      const trip=this._recentTrips?.get(block.id)?.trips?.find(item=>item.start===openStart);
+      if(!trip)continue;
+      const key=tripRouteKey(block.id,options.location_entity,trip);
+      if(this._tripRoutes.has(key))continue;
+      const entry={loading:true};
+      this._tripRoutes.set(key,entry);
+      while(this._tripRoutes.size>40)this._tripRoutes.delete(this._tripRoutes.keys().next().value);
+      const margin=15*60000;
+      this._hass.callWS({
+        type:'history/history_during_period',
+        start_time:new Date(trip.start-margin).toISOString(),
+        end_time:new Date(Math.min(trip.end+margin,Date.now())).toISOString(),
+        entity_ids:[options.location_entity],
+        // Attributes carry latitude/longitude, so they must be kept;
+        // attribute-only changes matter too.
+        minimal_response:true,no_attributes:false,
+        significant_changes_only:false,include_start_time_state:true,
+      }).then(history=>{
+        entry.points=decimateRoutePoints(routePointsFromHistory(
+          history?.[options.location_entity],{start:trip.start,end:trip.end}));
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._tripRoutes.get(key)!==entry)return;
+        entry.loading=false;
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
   recentCharges(block){
     if(!block.recent_charges?.connector_entity)return '';
     const entry=this._recentCharges?.get(block.id);
@@ -806,6 +845,7 @@ export class VEBuilderCard extends HTMLElement {
     this.syncParkedDaily();
     this.syncParkedToday();
     this.syncRecentTrips();
+    this.syncTripRoutes();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
     const unchanged=!this._dirty&&this._renderLanguage===this.lang&&this._renderUser===this._hass.user&&this._renderStates?.length===states.length&&states.every((state,i)=>state===this._renderStates[i]);
@@ -886,6 +926,23 @@ export class VEBuilderCard extends HTMLElement {
         });
       });
     }
+    this.shadowRoot.querySelectorAll('[data-trip-route]').forEach(button=>button.addEventListener('click',()=>{
+      const blockId=button.dataset.tripRoute,start=Number(button.dataset.tripStart);
+      this._tripRouteOpen??=new Map();
+      if(this._tripRouteOpen.get(blockId)===start)this._tripRouteOpen.delete(blockId);
+      else{
+        this._tripRouteOpen.set(blockId,start);
+        // Reopening after a failed fetch retries it once.
+        const block=this.config.blocks.find(item=>item.id===blockId);
+        const trip=this._recentTrips?.get(blockId)?.trips?.find(item=>item.start===start);
+        if(block&&trip){
+          const key=tripRouteKey(blockId,tripOptions(block).location_entity,trip);
+          if(this._tripRoutes?.get(key)?.error)this._tripRoutes.delete(key);
+        }
+      }
+      this._dirty=true;
+      this.render();
+    }));
     this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
       this._recentChargeLimits??=new Map();
       this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));

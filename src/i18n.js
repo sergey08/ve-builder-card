@@ -2706,3 +2706,19 @@ for(const [key,labels] of Object.entries({
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
+
+for(const [key,labels] of Object.entries({
+  'Ver ruta':['View route','Ver rota','Voir l’itinéraire','Route anzeigen','Vedi percorso','Route bekijken'],
+  'Ocultar ruta':['Hide route','Ocultar rota','Masquer l’itinéraire','Route ausblenden','Nascondi percorso','Route verbergen'],
+  'Cargando ruta…':['Loading route…','A carregar rota…','Chargement de l’itinéraire…','Route wird geladen…','Caricamento percorso…','Route laden…'],
+  'Ruta no disponible.':['Route unavailable.','Rota indisponível.','Itinéraire indisponible.','Route nicht verfügbar.','Percorso non disponibile.','Route niet beschikbaar.'],
+  'Sin datos de ubicación para este viaje.':['No location data for this trip.','Sem dados de localização para esta viagem.','Aucune donnée de localisation pour ce trajet.','Keine Standortdaten für diese Fahrt.','Nessun dato di posizione per questo viaggio.','Geen locatiegegevens voor deze rit.'],
+  'Mapa de la ruta del viaje':['Trip route map','Mapa da rota da viagem','Carte de l’itinéraire du trajet','Karte der Fahrtroute','Mappa del percorso del viaggio','Kaart van de ritroute'],
+  'Inicio de la ruta':['Route start','Início da rota','Début de l’itinéraire','Routenstart','Inizio del percorso','Start van de route'],
+  'Fin de la ruta':['Route end','Fim da rota','Fin de l’itinéraire','Routenende','Fine del percorso','Einde van de route'],
+  'Entidad de ubicación para rutas (opcional)':['Location entity for routes (optional)','Entidade de localização para rotas (opcional)','Entité de localisation pour les itinéraires (optionnel)','Standort-Entität für Routen (optional)','Entità di posizione per i percorsi (opzionale)','Locatie-entiteit voor routes (optioneel)'],
+  'Con una entidad de ubicación (device_tracker con latitud y longitud) cada viaje muestra un botón «Ver ruta» con el mapa de su recorrido. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.':['With a location entity (a device_tracker with latitude and longitude) each trip shows a “View route” button with a map of its journey. Map tiles are requested from OpenStreetMap, which receives the route area; offline, the route is drawn over a neutral background.','Com uma entidade de localização (device_tracker com latitude e longitude) cada viagem mostra um botão «Ver rota» com o mapa do seu percurso. Os mosaicos do mapa são pedidos ao OpenStreetMap, que recebe a zona da rota; sem ligação, a rota é desenhada sobre fundo neutro.','Avec une entité de localisation (device_tracker avec latitude et longitude) chaque trajet affiche un bouton « Voir l’itinéraire » avec la carte de son parcours. Les tuiles de la carte sont demandées à OpenStreetMap, qui reçoit la zone de l’itinéraire ; hors ligne, l’itinéraire est dessiné sur un fond neutre.','Mit einer Standort-Entität (device_tracker mit Breiten- und Längengrad) zeigt jede Fahrt eine Schaltfläche „Route anzeigen“ mit der Karte ihres Verlaufs. Die Kartenkacheln werden von OpenStreetMap angefordert, das den Routenbereich erhält; offline wird die Route auf neutralem Hintergrund gezeichnet.','Con un’entità di posizione (device_tracker con latitudine e longitudine) ogni viaggio mostra un pulsante «Vedi percorso» con la mappa del suo tragitto. Le tessere della mappa sono richieste a OpenStreetMap, che riceve la zona del percorso; offline, il percorso è disegnato su sfondo neutro.','Met een locatie-entiteit (device_tracker met breedte- en lengtegraad) toont elke rit een knop «Route bekijken» met de kaart van het traject. Kaarttegels worden opgevraagd bij OpenStreetMap, dat het routegebied ontvangt; offline wordt de route op een neutrale achtergrond getekend.']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}

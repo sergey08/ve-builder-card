@@ -2709,7 +2709,23 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.16.0';
+for(const [key,labels] of Object.entries({
+  'Ver ruta':['View route','Ver rota','Voir l’itinéraire','Route anzeigen','Vedi percorso','Route bekijken'],
+  'Ocultar ruta':['Hide route','Ocultar rota','Masquer l’itinéraire','Route ausblenden','Nascondi percorso','Route verbergen'],
+  'Cargando ruta…':['Loading route…','A carregar rota…','Chargement de l’itinéraire…','Route wird geladen…','Caricamento percorso…','Route laden…'],
+  'Ruta no disponible.':['Route unavailable.','Rota indisponível.','Itinéraire indisponible.','Route nicht verfügbar.','Percorso non disponibile.','Route niet beschikbaar.'],
+  'Sin datos de ubicación para este viaje.':['No location data for this trip.','Sem dados de localização para esta viagem.','Aucune donnée de localisation pour ce trajet.','Keine Standortdaten für diese Fahrt.','Nessun dato di posizione per questo viaggio.','Geen locatiegegevens voor deze rit.'],
+  'Mapa de la ruta del viaje':['Trip route map','Mapa da rota da viagem','Carte de l’itinéraire du trajet','Karte der Fahrtroute','Mappa del percorso del viaggio','Kaart van de ritroute'],
+  'Inicio de la ruta':['Route start','Início da rota','Début de l’itinéraire','Routenstart','Inizio del percorso','Start van de route'],
+  'Fin de la ruta':['Route end','Fim da rota','Fin de l’itinéraire','Routenende','Fine del percorso','Einde van de route'],
+  'Entidad de ubicación para rutas (opcional)':['Location entity for routes (optional)','Entidade de localização para rotas (opcional)','Entité de localisation pour les itinéraires (optionnel)','Standort-Entität für Routen (optional)','Entità di posizione per i percorsi (opzionale)','Locatie-entiteit voor routes (optioneel)'],
+  'Con una entidad de ubicación (device_tracker con latitud y longitud) cada viaje muestra un botón «Ver ruta» con el mapa de su recorrido. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.':['With a location entity (a device_tracker with latitude and longitude) each trip shows a “View route” button with a map of its journey. Map tiles are requested from OpenStreetMap, which receives the route area; offline, the route is drawn over a neutral background.','Com uma entidade de localização (device_tracker com latitude e longitude) cada viagem mostra um botão «Ver rota» com o mapa do seu percurso. Os mosaicos do mapa são pedidos ao OpenStreetMap, que recebe a zona da rota; sem ligação, a rota é desenhada sobre fundo neutro.','Avec une entité de localisation (device_tracker avec latitude et longitude) chaque trajet affiche un bouton « Voir l’itinéraire » avec la carte de son parcours. Les tuiles de la carte sont demandées à OpenStreetMap, qui reçoit la zone de l’itinéraire ; hors ligne, l’itinéraire est dessiné sur un fond neutre.','Mit einer Standort-Entität (device_tracker mit Breiten- und Längengrad) zeigt jede Fahrt eine Schaltfläche „Route anzeigen“ mit der Karte ihres Verlaufs. Die Kartenkacheln werden von OpenStreetMap angefordert, das den Routenbereich erhält; offline wird die Route auf neutralem Hintergrund gezeichnet.','Con un’entità di posizione (device_tracker con latitudine e longitudine) ogni viaggio mostra un pulsante «Vedi percorso» con la mappa del suo tragitto. Le tessere della mappa sono richieste a OpenStreetMap, che riceve la zona del percorso; offline, il percorso è disegnato su sfondo neutro.','Met een locatie-entiteit (device_tracker met breedte- en lengtegraad) toont elke rit een knop «Route bekijken» met de kaart van het traject. Kaarttegels worden opgevraagd bij OpenStreetMap, dat het routegebied ontvangt; offline wordt de route op een neutrale achtergrond getekend.']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}
+
+const VERSION = '1.17.0-beta.1';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -3298,7 +3314,13 @@ const SPECS={
     strong:/charge current limit|charging current|intensidad|charge current| courant de charge|ladestrom|corrente di ricarica|laadstroom/,
     exclude:/voltage|voltaje|power|potencia/},
   preheat:{domains:['binary_sensor','input_boolean','switch','sensor'],
-    strong:/battery preheat|precalentamiento|precondition|preconditionnement|vorkonditionierung|precondizionamento|voorverwarming/}
+    strong:/battery preheat|precalentamiento|precondition|preconditionnement|vorkonditionierung|precondizionamento|voorverwarming/},
+  // Trackers are recognised by name and, stronger still, by actually
+  // carrying latitude/longitude attributes (a vehicle tracker with a
+  // cryptic name still qualifies; phones are excluded by name).
+  location:{domains:['device_tracker','person'],coordinates:true,
+    strong:/location|ubicacion|position|posicion|gps|localisation|standort|posizione|locatie|vehicle|vehiculo|car|coche|auto/,
+    exclude:/phone|telefono|mobile|movil|smartphone/}
 };
 
 // Tyre pressure roles reuse the wizard's side/axle approach.
@@ -3330,7 +3352,13 @@ function detectEntities(states={},limit=3){
       let score=0;
       if(spec.strong.test(name))score=3;
       else if(spec.medium?.test(name))score=1;
-      else continue;
+      const hasCoordinates=spec.coordinates
+        &&state.attributes?.latitude!==null&&state.attributes?.latitude!==undefined
+        &&state.attributes?.longitude!==null&&state.attributes?.longitude!==undefined
+        &&Number.isFinite(Number(state.attributes.latitude))
+        &&Number.isFinite(Number(state.attributes.longitude));
+      if(hasCoordinates)score=score?score+2:2;
+      if(!score)continue;
       if(spec.units){
         if(unit&&spec.units.includes(unit))score+=2;
         else if(unit)continue; // a known, incompatible unit disqualifies
@@ -3363,7 +3391,7 @@ const FIELD_ROLES={
   intensity_entity:'intensity',preheat_state_entity:'preheat',
   distance_entity:'distance',charged_entity:'charged_energy',
   solar_entity:'solar_energy',cost_entity:'cost',
-  solar_savings_entity:'solar_savings',
+  solar_savings_entity:'solar_savings',location_entity:'location',
   front_left:'pressure_front_left',front_right:'pressure_front_right',
   rear_left:'pressure_rear_left',rear_right:'pressure_rear_right'
 };
@@ -3374,6 +3402,7 @@ function roleForEditorField(name,hint){
 // Generic fields carry a user-visible name instead of a fixed key;
 // map the standard names (any supported language, folded) to roles.
 const LABEL_ROLES=[
+  [/ubicacion|location|localisation|standort|posizione|locatie|gps/,'location'],
   [/odometro|odometer|mileage|kilometerstand|compteur kilometrique|contachilometri|kilometerteller/,'odometer'],
   [/autonomia|range|reichweite|autonomie|actieradius/,'range'],
   [/potencia de carga|charging power|puissance de charge|ladeleistung|potenza di ricarica|laadvermogen/,'charging_power'],
@@ -3933,6 +3962,7 @@ class VEBuilderEditor extends HTMLElement {
         soc_entity:'Sensor de batería actual (opcional)',
         speed_entity:'Sensor de velocidad (opcional)',
         shift_entity:'Sensor de marcha (opcional)',
+        location_entity:'Entidad de ubicación para rutas (opcional)',
         count:'Viajes a mostrar',
         days:'Días hacia atrás',
         usable_battery_kwh:'Capacidad útil de la batería · kWh (opcional)',
@@ -3952,6 +3982,7 @@ class VEBuilderEditor extends HTMLElement {
         const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,summary_days:7,...trips},[
           entity('odometer_entity','sensor'),entity('soc_entity','sensor'),
           entity('speed_entity','sensor'),entity('shift_entity',['sensor','select']),
+          entity('location_entity',['device_tracker','person']),
           numeric('count',1,20),numeric('days',1,30),bool('show_summary'),numeric('summary_days',1,30),
           numeric('usable_battery_kwh',0,300,0.1)
         ],updateTrips,{labels:tripLabels});
@@ -3959,6 +3990,9 @@ class VEBuilderEditor extends HTMLElement {
         const hint=document.createElement('p');hint.className='muted';
         hint.textContent=this.t('Los viajes se reconstruyen del historial de Home Assistant: con sensor de marcha se usan los tramos en D/R hasta P; sin él, los incrementos del odómetro. La lista depende de cuánto historial conserve Recorder. El consumo solo se estima si indicas la capacidad útil.');
         tripsPanel.append(hint);
+        const routeHint=document.createElement('p');routeHint.className='muted';
+        routeHint.textContent=this.t('Con una entidad de ubicación (device_tracker con latitud y longitud) cada viaje muestra un botón «Ver ruta» con el mapa de su recorrido. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.');
+        tripsPanel.append(routeHint);
       }
     }else if(block.type==='expenses'){
       const charges=this.panel(panel,block.id+'-recent-charges','Cargas recientes');
@@ -4584,8 +4618,10 @@ const batteryStyles=`
 
 // Recent trips ("Viajes recientes") is opt-in per Statistics block:
 // block.statistics.trips = {enabled, odometer_entity, soc_entity,
-// speed_entity, shift_entity, count, days, usable_battery_kwh,
-// show_summary, summary_days}. The summary (last `summary_days`,
+// speed_entity, shift_entity, location_entity, count, days,
+// usable_battery_kwh, show_summary, summary_days}. The optional
+// location_entity (a device_tracker with latitude/longitude
+// attributes) adds a per-trip route map. The summary (last `summary_days`,
 // 7 by default, or fewer when `days` is smaller) is shown unless
 // show_summary is false.
 // Integrations rarely expose trip entities, so trips are rebuilt from
@@ -4764,6 +4800,183 @@ function buildTrips(history,options={},units={}){
   });
   return trips.reverse();
 }
+// --- Trip route map -------------------------------------------------
+// The route is rebuilt on demand from the location entity history in
+// the trip window. Home Assistant's history/history_during_period
+// with minimal_response and significant_changes_only:false returns
+// compressed rows {s, a, lu} where `a` carries the attributes; the
+// attributes may only be present when they change, so the last known
+// latitude/longitude is carried forward across rows. Full rows
+// ({state, attributes, last_updated}) are accepted too. Coordinates
+// only ever live in memory for rendering: they are never stored in
+// the configuration or exported.
+function tripRouteKey(blockId,locationEntity,trip){
+  return [blockId,locationEntity,trip?.start,trip?.end].join('|');
+}
+const routeDistanceM=(a,b)=>{
+  const lat=(a.lat+b.lat)/2*Math.PI/180;
+  const dx=(b.lon-a.lon)*Math.cos(lat)*111320;
+  const dy=(b.lat-a.lat)*110540;
+  return Math.hypot(dx,dy);
+};
+function routePointsFromHistory(rows,window={}){
+  const start=window.start??-Infinity,end=window.end??Infinity;
+  const margin=window.marginMs??15*60000;
+  let lat=null,lon=null;
+  const all=[];
+  const sorted=[...(rows??[])].map(row=>{
+    const timestamp=row.lu??row.last_updated??row.lc??row.last_changed;
+    return {row,time:typeof timestamp==='number'?timestamp*1000:Date.parse(timestamp)};
+  }).filter(item=>Number.isFinite(item.time)).sort((a,b)=>a.time-b.time);
+  for(const {row,time} of sorted){
+    const attributes=row.a??row.attributes;
+    if(attributes&&typeof attributes==='object'){
+      const nextLat=number(attributes.latitude),nextLon=number(attributes.longitude);
+      if(nextLat!==null)lat=nextLat;
+      if(nextLon!==null)lon=nextLon;
+    }
+    if(lat===null||lon===null)continue;
+    if(lat<-90||lat>90||lon<-180||lon>180)continue;
+    all.push({lat,lon,time});
+  }
+  // Points inside the trip, plus the nearest known position just
+  // before the start and just after the end (trackers report
+  // sparsely, so the exact boundary rarely has its own reading).
+  const before=all.filter(point=>point.time<start&&point.time>=start-margin).at(-1);
+  const inside=all.filter(point=>point.time>=start&&point.time<=end);
+  const after=all.find(point=>point.time>end&&point.time<=end+margin);
+  const selected=[before,...inside,after].filter(Boolean);
+  // Drop a lone GPS jump far from both neighbours: it would wreck
+  // the zoom even though the vehicle never went there.
+  const cleaned=selected.filter((point,index)=>{
+    const previous=selected[index-1],next=selected[index+1];
+    if(!previous||!next)return true;
+    const legs=routeDistanceM(previous,point)+routeDistanceM(point,next);
+    return !(legs>3*routeDistanceM(previous,next)+5000
+      &&routeDistanceM(previous,point)>2500&&routeDistanceM(point,next)>2500);
+  });
+  // Consecutive duplicates (parked readings) add nothing.
+  return cleaned.filter((point,index)=>
+    index===0||routeDistanceM(cleaned[index-1],point)>2);
+}
+// Douglas-Peucker simplification in local metres, with a growing
+// tolerance until the route fits `maxPoints`; a plain stride is the
+// last resort for pathological tracks. Endpoints always survive.
+function decimateRoutePoints(points,maxPoints=500){
+  const list=[...(points??[])];
+  if(list.length<=maxPoints)return list;
+  const meanLat=list.reduce((sum,point)=>sum+point.lat,0)/list.length;
+  const projected=list.map(point=>({
+    point,
+    x:point.lon*Math.cos(meanLat*Math.PI/180)*111320,
+    y:point.lat*110540
+  }));
+  const simplify=epsilon=>{
+    const keep=new Array(projected.length).fill(false);
+    keep[0]=keep[projected.length-1]=true;
+    const stack=[[0,projected.length-1]];
+    while(stack.length){
+      const [first,last]=stack.pop();
+      const a=projected[first],b=projected[last];
+      const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy)||1;
+      let worst=-1,worstDistance=epsilon;
+      for(let index=first+1;index<last;index++){
+        const item=projected[index];
+        const distance=Math.abs(dy*item.x-dx*item.y+b.x*a.y-b.y*a.x)/length;
+        if(distance>worstDistance){worstDistance=distance;worst=index;}
+      }
+      if(worst>0){keep[worst]=true;stack.push([first,worst],[worst,last]);}
+    }
+    return projected.filter((_,index)=>keep[index]).map(item=>item.point);
+  };
+  for(let epsilon=5;epsilon<=5120;epsilon*=2){
+    const simplified=simplify(epsilon);
+    if(simplified.length<=maxPoints)return simplified;
+  }
+  const stride=Math.ceil(list.length/maxPoints);
+  const sampled=list.filter((_,index)=>index%stride===0);
+  if(sampled.at(-1)!==list.at(-1))sampled.push(list.at(-1));
+  return sampled;
+}
+// Web Mercator layout for an OpenStreetMap tile backdrop with an SVG
+// route on top. No map library, no API key: the tiles are plain
+// <image> elements inside the SVG, so when they cannot load (no
+// internet) the route still renders over the neutral background.
+// Zoom is the largest integer level whose bounds fit the viewport
+// with padding, capped so the tile count stays small.
+function routeMapLayout(points,options={}){
+  const width=options.width??640,height=options.height??360,padding=options.padding??28;
+  const list=(points??[]).filter(point=>Number.isFinite(point?.lat)&&Number.isFinite(point?.lon));
+  if(list.length<2)return null;
+  const project=point=>{
+    const lat=Math.max(-85.0511,Math.min(85.0511,point.lat))*Math.PI/180;
+    return {x:(point.lon+180)/360,y:(1-Math.asinh(Math.tan(lat))/Math.PI)/2};
+  };
+  const projected=list.map(project);
+  const minX=Math.min(...projected.map(p=>p.x)),maxX=Math.max(...projected.map(p=>p.x));
+  const minY=Math.min(...projected.map(p=>p.y)),maxY=Math.max(...projected.map(p=>p.y));
+  let zoom=2,tiles=[];
+  for(let candidate=18;candidate>=2;candidate--){
+    const world=256*2**candidate;
+    if((maxX-minX)*world>width-2*padding||(maxY-minY)*world>height-2*padding)continue;
+    const originX=(minX+maxX)/2*world-width/2,originY=(minY+maxY)/2*world-height/2;
+    const tileX0=Math.floor(originX/256),tileX1=Math.floor((originX+width-1)/256);
+    const tileY0=Math.max(0,Math.floor(originY/256));
+    const tileY1=Math.min(2**candidate-1,Math.floor((originY+height-1)/256));
+    if((tileX1-tileX0+1)*(tileY1-tileY0+1)>30)continue;
+    zoom=candidate;
+    tiles=[];
+    for(let ty=tileY0;ty<=tileY1;ty++)for(let tx=tileX0;tx<=tileX1;tx++){
+      const wrapped=((tx%2**candidate)+2**candidate)%2**candidate;
+      tiles.push({x:wrapped,y:ty,left:tx*256-originX,top:ty*256-originY,
+        url:`https://tile.openstreetmap.org/${candidate}/${wrapped}/${ty}.png`});
+    }
+    break;
+  }
+  const world=256*2**zoom;
+  const originX=(minX+maxX)/2*world-width/2,originY=(minY+maxY)/2*world-height/2;
+  if(!tiles.length){
+    const tileX0=Math.floor(originX/256),tileX1=Math.floor((originX+width-1)/256);
+    const tileY0=Math.max(0,Math.floor(originY/256));
+    const tileY1=Math.min(2**zoom-1,Math.floor((originY+height-1)/256));
+    for(let ty=tileY0;ty<=tileY1;ty++)for(let tx=tileX0;tx<=tileX1;tx++){
+      const wrapped=((tx%2**zoom)+2**zoom)%2**zoom;
+      tiles.push({x:wrapped,y:ty,left:tx*256-originX,top:ty*256-originY,
+        url:`https://tile.openstreetmap.org/${zoom}/${wrapped}/${ty}.png`});
+    }
+  }
+  const pixels=projected.map(p=>({x:p.x*world-originX,y:p.y*world-originY}));
+  return {zoom,width,height,tiles,points:pixels,start:pixels[0],end:pixels.at(-1)};
+}
+function renderTripRoute(card,block,trip){
+  const options=tripOptions(block);
+  const entry=card._tripRoutes?.get(tripRouteKey(block.id,options.location_entity,trip));
+  if(!entry||entry.loading)
+    return `<p class="ve-trip-route-status" role="status">${escape(card.t('Cargando ruta…'))}</p>`;
+  if(entry.error)
+    return `<p class="ve-trip-route-status" role="status">${escape(card.t('Ruta no disponible.'))}</p>`;
+  const layout=routeMapLayout(entry.points??[]);
+  if(!layout)
+    return `<p class="ve-trip-route-status" role="status">${escape(card.t('Sin datos de ubicación para este viaje.'))}</p>`;
+  const round=value=>Math.round(value*10)/10;
+  const tiles=layout.tiles.map(tile=>
+    `<image href="${escape(tile.url)}" x="${round(tile.left)}" y="${round(tile.top)}" width="256" height="256" preserveAspectRatio="none"/>`).join('');
+  const line=layout.points.map(point=>`${round(point.x)},${round(point.y)}`).join(' ');
+  return `<div class="ve-trip-route">
+    <svg viewBox="0 0 ${layout.width} ${layout.height}" role="img" aria-label="${escape(card.t('Mapa de la ruta del viaje'))}">
+      <rect width="${layout.width}" height="${layout.height}" class="ve-trip-route-bg"/>
+      ${tiles}
+      <polyline points="${line}" class="ve-trip-route-casing"/>
+      <polyline points="${line}" class="ve-trip-route-line"/>
+      <circle cx="${round(layout.start.x)}" cy="${round(layout.start.y)}" r="7" class="ve-trip-route-start"/>
+      <circle cx="${round(layout.end.x)}" cy="${round(layout.end.y)}" r="7" class="ve-trip-route-end"/>
+    </svg>
+    <div class="ve-trip-route-meta">
+      <span><i class="ve-trip-route-dot ve-trip-route-dot-start"></i>${escape(card.t('Inicio de la ruta'))} · <i class="ve-trip-route-dot ve-trip-route-dot-end"></i>${escape(card.t('Fin de la ruta'))}</span>
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+    </div>
+  </div>`;
+}
 function tripDurationText(minutes,lang){
   if(minutes<60)return format(minutes,0,lang)+' min';
   const rest=minutes%60;
@@ -4790,7 +5003,13 @@ function renderRecentTrips(card,block){
       ?format(trip.consumption,1,card.lang)+' kWh/100 '+trip.distanceUnit:'';
     const soc=trip.socStart!==undefined&&trip.socEnd!==undefined
       ?pct(trip.socStart)+' → '+pct(trip.socEnd):'';
-    return `<li><div><b>${escape(date.format(trip.start))}</b>${details?`<small>${escape(details)}</small>`:''}</div><div class="ve-recent-amount"><b>${escape(consumption)}</b>${soc?`<small class="ve-trip-soc">${escape(soc)}</small>`:''}</div></li>`;
+    // Optional route map: only with a configured location entity,
+    // toggled per trip and kept open across sensor updates.
+    const routeOpen=Boolean(tripOptions(block).location_entity)
+      &&card._tripRouteOpen?.get(block.id)===trip.start;
+    const routeButton=tripOptions(block).location_entity
+      ?`<button type="button" class="ve-trip-route-button" data-trip-route="${escape(block.id)}" data-trip-start="${trip.start}" aria-expanded="${routeOpen}">${escape(card.t(routeOpen?'Ocultar ruta':'Ver ruta'))}</button>`:'';
+    return `<li><div class="ve-trip-row"><div><b>${escape(date.format(trip.start))}</b>${details?`<small>${escape(details)}</small>`:''}${routeButton}</div><div class="ve-recent-amount"><b>${escape(consumption)}</b>${soc?`<small class="ve-trip-soc">${escape(soc)}</small>`:''}</div></div>${routeOpen?renderTripRoute(card,block,trip):''}</li>`;
   }).join('');
   const summary=tripOptions(block).show_summary===false
     ?null:tripsSummary(entry?.trips??[],tripSummaryDays(block));
@@ -4822,7 +5041,23 @@ function renderRecentTrips(card,block){
     .ve-recent-trips .ve-trip-soc{color:var(--success-color,#43a047)}
     .ve-recent-trips h3,.ve-recent-trips ul{margin:0;padding:0}
     .ve-recent-trips h3{font-size:1em}
-    .ve-recent-trips li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--divider-color);list-style:none}
+    .ve-recent-trips li{padding:5px 0;border-bottom:1px solid var(--divider-color);list-style:none}
+    .ve-trip-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .ve-recent-trips .ve-trip-route-button{font:inherit;font-size:12px;color:var(--primary-color);background:transparent;border:1px solid var(--divider-color);border-radius:999px;padding:2px 10px;min-height:32px;margin-top:4px;cursor:pointer}
+    .ve-recent-trips .ve-trip-route-button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+    .ve-trip-route{margin-top:6px}
+    .ve-trip-route svg{display:block;width:100%;height:auto;border:1px solid var(--divider-color);border-radius:8px;background:var(--secondary-background-color)}
+    .ve-trip-route-bg{fill:var(--secondary-background-color)}
+    .ve-trip-route-casing{fill:none;stroke:#fff;stroke-opacity:.85;stroke-width:7;stroke-linejoin:round;stroke-linecap:round}
+    .ve-trip-route-line{fill:none;stroke:var(--primary-color);stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+    .ve-trip-route-start{fill:var(--success-color,#43a047);stroke:#fff;stroke-width:2.5}
+    .ve-trip-route-end{fill:var(--error-color,#db4437);stroke:#fff;stroke-width:2.5}
+    .ve-trip-route-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin-top:4px;font-size:11px;color:var(--secondary-text-color)}
+    .ve-trip-route-meta a{color:var(--secondary-text-color)}
+    .ve-trip-route-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:4px}
+    .ve-trip-route-dot-start{background:var(--success-color,#43a047)}
+    .ve-trip-route-dot-end{background:var(--error-color,#db4437)}
+    .ve-trip-route-status{margin:6px 0 2px;color:var(--secondary-text-color);font-size:12px}
     .ve-recent-trips li:last-child{border-bottom:0;padding-bottom:0}
     .ve-recent-trips small{display:block;color:var(--secondary-text-color);margin-top:1px;line-height:1.25}
     .ve-trip-note{margin:6px 0 0;color:var(--secondary-text-color);font-size:11px;line-height:1.4}
@@ -5528,6 +5763,45 @@ class VEBuilderCard extends HTMLElement {
       });
     }
   }
+  // Route maps are fetched on demand, only for the trip the user
+  // opened, and cached per trip so sensor updates never re-request
+  // history or re-render in a loop. A failed fetch stays cached as
+  // an error until the user closes and reopens the route.
+  syncTripRoutes(){
+    if(typeof this._hass.callWS!=='function')return;
+    this._tripRoutes??=new Map();
+    for(const block of this.config.blocks.filter(item=>item.type==='statistics')){
+      const options=tripOptions(block);
+      const openStart=this._tripRouteOpen?.get(block.id);
+      if(!options.location_entity||openStart===undefined)continue;
+      const trip=this._recentTrips?.get(block.id)?.trips?.find(item=>item.start===openStart);
+      if(!trip)continue;
+      const key=tripRouteKey(block.id,options.location_entity,trip);
+      if(this._tripRoutes.has(key))continue;
+      const entry={loading:true};
+      this._tripRoutes.set(key,entry);
+      while(this._tripRoutes.size>40)this._tripRoutes.delete(this._tripRoutes.keys().next().value);
+      const margin=15*60000;
+      this._hass.callWS({
+        type:'history/history_during_period',
+        start_time:new Date(trip.start-margin).toISOString(),
+        end_time:new Date(Math.min(trip.end+margin,Date.now())).toISOString(),
+        entity_ids:[options.location_entity],
+        // Attributes carry latitude/longitude, so they must be kept;
+        // attribute-only changes matter too.
+        minimal_response:true,no_attributes:false,
+        significant_changes_only:false,include_start_time_state:true,
+      }).then(history=>{
+        entry.points=decimateRoutePoints(routePointsFromHistory(
+          history?.[options.location_entity],{start:trip.start,end:trip.end}));
+      }).catch(()=>{entry.error=true;}).finally(()=>{
+        if(this._tripRoutes.get(key)!==entry)return;
+        entry.loading=false;
+        this._dirty=true;
+        this.render();
+      });
+    }
+  }
   recentCharges(block){
     if(!block.recent_charges?.connector_entity)return '';
     const entry=this._recentCharges?.get(block.id);
@@ -5676,6 +5950,7 @@ class VEBuilderCard extends HTMLElement {
     this.syncParkedDaily();
     this.syncParkedToday();
     this.syncRecentTrips();
+    this.syncTripRoutes();
     const states=[...this._entities].map(id=>this.state[id]);
     if(this.config.blocks.some(isBatteryBlock))states.push(this._hass.services);
     const unchanged=!this._dirty&&this._renderLanguage===this.lang&&this._renderUser===this._hass.user&&this._renderStates?.length===states.length&&states.every((state,i)=>state===this._renderStates[i]);
@@ -5756,6 +6031,23 @@ class VEBuilderCard extends HTMLElement {
         });
       });
     }
+    this.shadowRoot.querySelectorAll('[data-trip-route]').forEach(button=>button.addEventListener('click',()=>{
+      const blockId=button.dataset.tripRoute,start=Number(button.dataset.tripStart);
+      this._tripRouteOpen??=new Map();
+      if(this._tripRouteOpen.get(blockId)===start)this._tripRouteOpen.delete(blockId);
+      else{
+        this._tripRouteOpen.set(blockId,start);
+        // Reopening after a failed fetch retries it once.
+        const block=this.config.blocks.find(item=>item.id===blockId);
+        const trip=this._recentTrips?.get(blockId)?.trips?.find(item=>item.start===start);
+        if(block&&trip){
+          const key=tripRouteKey(blockId,tripOptions(block).location_entity,trip);
+          if(this._tripRoutes?.get(key)?.error)this._tripRoutes.delete(key);
+        }
+      }
+      this._dirty=true;
+      this.render();
+    }));
     this.shadowRoot.querySelectorAll('[data-charge-limit]').forEach(select=>select.addEventListener('change',()=>{
       this._recentChargeLimits??=new Map();
       this._recentChargeLimits.set(select.dataset.chargeLimit,Number(select.value));
