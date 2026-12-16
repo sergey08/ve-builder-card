@@ -2,10 +2,16 @@ import {escape,format,number} from './core.js';
 
 // Recent trips ("Viajes recientes") is opt-in per Statistics block:
 // block.statistics.trips = {enabled, odometer_entity, soc_entity,
-// speed_entity, shift_entity, location_entity, count, days,
-// usable_battery_kwh, show_summary, summary_days}. The optional
-// location_entity (a device_tracker with latitude/longitude
-// attributes) adds a per-trip route map. The summary (last `summary_days`,
+// speed_entity, shift_entity, latitude_entity, longitude_entity,
+// location_entity, count, days, usable_battery_kwh, show_summary,
+// summary_days}. The optional route entities add a per-trip route
+// map: separate latitude/longitude sensors are preferred, because
+// Recorder keeps their numeric state history, while a
+// device_tracker's latitude/longitude attributes are not recorded
+// by every integration (XPengTK, for one, only records its
+// home/not_home state changes, so its tracker history has no
+// positions at all). location_entity remains as a fallback for
+// trackers whose attributes do reach Recorder. The summary (last `summary_days`,
 // 7 by default, or fewer when `days` is smaller) is shown unless
 // show_summary is false.
 // Integrations rarely expose trip entities, so trips are rebuilt from
@@ -185,17 +191,36 @@ export function buildTrips(history,options={},units={}){
   return trips.reverse();
 }
 // --- Trip route map -------------------------------------------------
-// The route is rebuilt on demand from the location entity history in
-// the trip window. Home Assistant's history/history_during_period
-// with minimal_response and significant_changes_only:false returns
-// compressed rows {s, a, lu} where `a` carries the attributes; the
-// attributes may only be present when they change, so the last known
-// latitude/longitude is carried forward across rows. Full rows
-// ({state, attributes, last_updated}) are accepted too. Coordinates
-// only ever live in memory for rendering: they are never stored in
-// the configuration or exported.
-export function tripRouteKey(blockId,locationEntity,trip){
-  return [blockId,locationEntity,trip?.start,trip?.end].join('|');
+// The route is rebuilt on demand from position history in the trip
+// window. Two sources, in priority order:
+// 1. latitude_entity + longitude_entity: numeric sensors whose
+//    state history Recorder keeps. Their readings are paired by
+//    time, carrying each sensor's last known value forward to the
+//    other sensor's timestamps (Home Assistant states are piecewise
+//    constant, so that is exactly what each sensor reported then).
+// 2. location_entity: a device_tracker/person whose
+//    latitude/longitude attributes reach Recorder. Home Assistant's
+//    history/history_during_period with minimal_response and
+//    significant_changes_only:false returns compressed rows
+//    {s, a, lu} where `a` carries the attributes; the attributes may
+//    only be present when they change, so the last known
+//    latitude/longitude is carried forward across rows. Full rows
+//    ({state, attributes, last_updated}) are accepted too.
+// Coordinates only ever live in memory for rendering: they are
+// never stored in the configuration or exported.
+export function tripRouteSource(options={}){
+  if(options.latitude_entity&&options.longitude_entity)
+    return {kind:'coordinates',
+      latitude:options.latitude_entity,longitude:options.longitude_entity};
+  if(options.location_entity)
+    return {kind:'tracker',location:options.location_entity};
+  return null;
+}
+export function tripRouteKey(blockId,source,trip){
+  const id=typeof source==='string'?source
+    :source?.kind==='coordinates'?source.latitude+'+'+source.longitude
+    :source?.location??'';
+  return [blockId,id,trip?.start,trip?.end].join('|');
 }
 const routeDistanceM=(a,b)=>{
   const lat=(a.lat+b.lat)/2*Math.PI/180;
@@ -223,8 +248,34 @@ export function routePointsFromHistory(rows,window={}){
     if(lat<-90||lat>90||lon<-180||lon>180)continue;
     all.push({lat,lon,time});
   }
+  return cleanRoutePoints(all,{start,end,margin});
+}
+// Pair the latitude and longitude sensor histories by time: at every
+// timestamp where either sensor reported, the point uses that
+// reading plus the other sensor's last known value. A lone latitude
+// or longitude sensor yields no route at all.
+export function routePointsFromCoordinateHistory(latitudeRows,longitudeRows,window={}){
+  const latitudes=tripNumbers(latitudeRows)
+    .filter(row=>row.value>=-90&&row.value<=90);
+  const longitudes=tripNumbers(longitudeRows)
+    .filter(row=>row.value>=-180&&row.value<=180);
+  if(!latitudes.length||!longitudes.length)return [];
+  const all=[];
+  let lat=null,lon=null,latIndex=0,lonIndex=0;
+  while(latIndex<latitudes.length||lonIndex<longitudes.length){
+    const nextLat=latitudes[latIndex],nextLon=longitudes[lonIndex];
+    const time=Math.min(nextLat?.time??Infinity,nextLon?.time??Infinity);
+    while(latitudes[latIndex]?.time===time)lat=latitudes[latIndex++].value;
+    while(longitudes[lonIndex]?.time===time)lon=longitudes[lonIndex++].value;
+    if(lat!==null&&lon!==null)all.push({lat,lon,time});
+  }
+  return cleanRoutePoints(all,window);
+}
+function cleanRoutePoints(all,window={}){
+  const start=window.start??-Infinity,end=window.end??Infinity;
+  const margin=window.marginMs??15*60000;
   // Points inside the trip, plus the nearest known position just
-  // before the start and just after the end (trackers report
+  // before the start and just after the end (integrations report
   // sparsely, so the exact boundary rarely has its own reading).
   const before=all.filter(point=>point.time<start&&point.time>=start-margin).at(-1);
   const inside=all.filter(point=>point.time>=start&&point.time<=end);
@@ -334,7 +385,7 @@ export function routeMapLayout(points,options={}){
 }
 function renderTripRoute(card,block,trip){
   const options=tripOptions(block);
-  const entry=card._tripRoutes?.get(tripRouteKey(block.id,options.location_entity,trip));
+  const entry=card._tripRoutes?.get(tripRouteKey(block.id,tripRouteSource(options),trip));
   if(!entry||entry.loading)
     return `<p class="ve-trip-route-status" role="status">${escape(card.t('Cargando ruta…'))}</p>`;
   if(entry.error)
@@ -387,11 +438,12 @@ export function renderRecentTrips(card,block){
       ?format(trip.consumption,1,card.lang)+' kWh/100 '+trip.distanceUnit:'';
     const soc=trip.socStart!==undefined&&trip.socEnd!==undefined
       ?pct(trip.socStart)+' → '+pct(trip.socEnd):'';
-    // Optional route map: only with a configured location entity,
-    // toggled per trip and kept open across sensor updates.
-    const routeOpen=Boolean(tripOptions(block).location_entity)
+    // Optional route map: only with a configured route source
+    // (latitude/longitude sensors, or a location entity), toggled
+    // per trip and kept open across sensor updates.
+    const routeOpen=Boolean(tripRouteSource(tripOptions(block)))
       &&card._tripRouteOpen?.get(block.id)===trip.start;
-    const routeButton=tripOptions(block).location_entity
+    const routeButton=tripRouteSource(tripOptions(block))
       ?`<button type="button" class="ve-trip-route-button" data-trip-route="${escape(block.id)}" data-trip-start="${trip.start}" aria-expanded="${routeOpen}">${escape(card.t(routeOpen?'Ocultar ruta':'Ver ruta'))}</button>`:'';
     return `<li><div class="ve-trip-row"><div><b>${escape(date.format(trip.start))}</b>${details?`<small>${escape(details)}</small>`:''}${routeButton}</div><div class="ve-recent-amount"><b>${escape(consumption)}</b>${soc?`<small class="ve-trip-soc">${escape(soc)}</small>`:''}</div></div>${routeOpen?renderTripRoute(card,block,trip):''}</li>`;
   }).join('');

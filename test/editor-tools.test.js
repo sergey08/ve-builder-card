@@ -130,5 +130,26 @@ test('location detection ranks named trackers with coordinates first',()=>{
   assert.ok(!found.location.includes('device_tracker.no_coords'));
   assert.ok(!found.location.includes('sensor.latitude_car'));
   assert.equal(roleForEditorField('location_entity'),'location');
+  // Separate coordinate sensors are detected for the route fields,
+  // each without matching the other.
+  const coordinates=detectEntities({
+    'sensor.latitude_car':tracker('40.0',{unit_of_measurement:'°',friendly_name:'Latitude'}),
+    'sensor.longitude_car':tracker('-3.0',{unit_of_measurement:'°',friendly_name:'Longitude'}),
+    'sensor.latitud_coche':tracker('40.0',{friendly_name:'Latitud'}),
+    'sensor.longitud_coche':tracker('-3.0',{friendly_name:'Longitud'}),
+    'sensor.temperature':tracker('20',{unit_of_measurement:'°C',friendly_name:'Temperature'})
+  });
+  assert.ok(coordinates.latitude.includes('sensor.latitude_car'));
+  assert.ok(coordinates.latitude.includes('sensor.latitud_coche'));
+  assert.ok(!coordinates.latitude.includes('sensor.longitude_car'));
+  assert.ok(!coordinates.latitude.includes('sensor.longitud_coche'));
+  assert.ok(!coordinates.latitude.includes('sensor.temperature'));
+  assert.ok(coordinates.longitude.includes('sensor.longitude_car'));
+  assert.ok(coordinates.longitude.includes('sensor.longitud_coche'));
+  assert.ok(!coordinates.longitude.includes('sensor.latitude_car'));
+  assert.equal(roleForEditorField('latitude_entity'),'latitude');
+  assert.equal(roleForEditorField('longitude_entity'),'longitude');
+  assert.equal(roleForFieldLabel('Sensor de latitud para rutas (opcional)'),'latitude');
+  assert.equal(roleForFieldLabel('Sensor de longitud para rutas (opcional)'),'longitude');
   assert.equal(roleForFieldLabel('Entidad de ubicación para rutas (opcional)'),'location');
 });

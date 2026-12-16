@@ -102,6 +102,14 @@ const SPECS={
     exclude:/voltage|voltaje|power|potencia/},
   preheat:{domains:['binary_sensor','input_boolean','switch','sensor'],
     strong:/battery preheat|precalentamiento|precondition|preconditionnement|vorkonditionierung|precondizionamento|voorverwarming/},
+  // Separate coordinate sensors: their numeric state history is
+  // what Recorder keeps, unlike tracker attributes.
+  latitude:{domains:['sensor'],units:['°','deg','degrees','grados'],
+    strong:/latitude|latitud|breitengrad|latitudine|breedtegraad|\blat\b/,
+    exclude:/longitude|longitud|langengrad|longitudine|lengtegraad/},
+  longitude:{domains:['sensor'],units:['°','deg','degrees','grados'],
+    strong:/longitude|longitud|langengrad|longitudine|lengtegraad|\blon\b|\blng\b/,
+    exclude:/latitude|latitud|breitengrad|latitudine|breedtegraad/},
   // Trackers are recognised by name and, stronger still, by actually
   // carrying latitude/longitude attributes (a vehicle tracker with a
   // cryptic name still qualifies; phones are excluded by name).
@@ -179,6 +187,7 @@ const FIELD_ROLES={
   distance_entity:'distance',charged_entity:'charged_energy',
   solar_entity:'solar_energy',cost_entity:'cost',
   solar_savings_entity:'solar_savings',location_entity:'location',
+  latitude_entity:'latitude',longitude_entity:'longitude',
   front_left:'pressure_front_left',front_right:'pressure_front_right',
   rear_left:'pressure_rear_left',rear_right:'pressure_rear_right'
 };
@@ -189,6 +198,8 @@ export function roleForEditorField(name,hint){
 // Generic fields carry a user-visible name instead of a fixed key;
 // map the standard names (any supported language, folded) to roles.
 const LABEL_ROLES=[
+  [/latitud|latitude|breitengrad|latitudine|breedtegraad/,'latitude'],
+  [/longitud|longitude|langengrad|longitudine|lengtegraad/,'longitude'],
   [/ubicacion|location|localisation|standort|posizione|locatie|gps/,'location'],
   [/odometro|odometer|mileage|kilometerstand|compteur kilometrique|contachilometri|kilometerteller/,'odometer'],
   [/autonomia|range|reichweite|autonomie|actieradius/,'range'],

@@ -2719,13 +2719,15 @@ for(const [key,labels] of Object.entries({
   'Inicio de la ruta':['Route start','Início da rota','Début de l’itinéraire','Routenstart','Inizio del percorso','Start van de route'],
   'Fin de la ruta':['Route end','Fim da rota','Fin de l’itinéraire','Routenende','Fine del percorso','Einde van de route'],
   'Entidad de ubicación para rutas (opcional)':['Location entity for routes (optional)','Entidade de localização para rotas (opcional)','Entité de localisation pour les itinéraires (optionnel)','Standort-Entität für Routen (optional)','Entità di posizione per i percorsi (opzionale)','Locatie-entiteit voor routes (optioneel)'],
-  'Con una entidad de ubicación (device_tracker con latitud y longitud) cada viaje muestra un botón «Ver ruta» con el mapa de su recorrido. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.':['With a location entity (a device_tracker with latitude and longitude) each trip shows a “View route” button with a map of its journey. Map tiles are requested from OpenStreetMap, which receives the route area; offline, the route is drawn over a neutral background.','Com uma entidade de localização (device_tracker com latitude e longitude) cada viagem mostra um botão «Ver rota» com o mapa do seu percurso. Os mosaicos do mapa são pedidos ao OpenStreetMap, que recebe a zona da rota; sem ligação, a rota é desenhada sobre fundo neutro.','Avec une entité de localisation (device_tracker avec latitude et longitude) chaque trajet affiche un bouton « Voir l’itinéraire » avec la carte de son parcours. Les tuiles de la carte sont demandées à OpenStreetMap, qui reçoit la zone de l’itinéraire ; hors ligne, l’itinéraire est dessiné sur un fond neutre.','Mit einer Standort-Entität (device_tracker mit Breiten- und Längengrad) zeigt jede Fahrt eine Schaltfläche „Route anzeigen“ mit der Karte ihres Verlaufs. Die Kartenkacheln werden von OpenStreetMap angefordert, das den Routenbereich erhält; offline wird die Route auf neutralem Hintergrund gezeichnet.','Con un’entità di posizione (device_tracker con latitudine e longitudine) ogni viaggio mostra un pulsante «Vedi percorso» con la mappa del suo tragitto. Le tessere della mappa sono richieste a OpenStreetMap, che riceve la zona del percorso; offline, il percorso è disegnato su sfondo neutro.','Met een locatie-entiteit (device_tracker met breedte- en lengtegraad) toont elke rit een knop «Route bekijken» met de kaart van het traject. Kaarttegels worden opgevraagd bij OpenStreetMap, dat het routegebied ontvangt; offline wordt de route op een neutrale achtergrond getekend.']
+  'Sensor de latitud para rutas (opcional)':['Latitude sensor for routes (optional)','Sensor de latitude para rotas (opcional)','Capteur de latitude pour les itinéraires (optionnel)','Breitengrad-Sensor für Routen (optional)','Sensore di latitudine per i percorsi (opzionale)','Breedtegraadsensor voor routes (optioneel)'],
+  'Sensor de longitud para rutas (opcional)':['Longitude sensor for routes (optional)','Sensor de longitude para rotas (opcional)','Capteur de longitude pour les itinéraires (optionnel)','Längengrad-Sensor für Routen (optional)','Sensore di longitudine per i percorsi (opzionale)','Lengtegraadsensor voor routes (optioneel)'],
+  'Para el mapa de ruta de cada viaje («Ver ruta»), indica los sensores de latitud y longitud: Recorder guarda su historial numérico. Una entidad de ubicación (device_tracker) solo sirve si Recorder guarda sus atributos de latitud y longitud, algo que no hacen todas las integraciones (XPengTK, por ejemplo, no); si están los sensores, mandan ellos. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.':['For each trip’s route map (“View route”), set the latitude and longitude sensors: Recorder keeps their numeric history. A location entity (device_tracker) only works if Recorder stores its latitude/longitude attributes, which not every integration does (XPengTK, for example, does not); when the sensors are set, they take priority. Map tiles are requested from OpenStreetMap, which receives the route area; offline, the route is drawn over a neutral background.','Para o mapa de rota de cada viagem («Ver rota»), indica os sensores de latitude e longitude: o Recorder guarda o seu histórico numérico. Uma entidade de localização (device_tracker) só serve se o Recorder guardar os seus atributos de latitude e longitude, o que nem todas as integrações fazem (a XPengTK, por exemplo, não); se os sensores estiverem definidos, são eles que mandam. Os mosaicos do mapa são pedidos ao OpenStreetMap, que recebe a zona da rota; sem ligação, a rota é desenhada sobre fundo neutro.','Pour la carte d’itinéraire de chaque trajet (« Voir l’itinéraire »), indique les capteurs de latitude et de longitude : Recorder conserve leur historique numérique. Une entité de localisation (device_tracker) ne sert que si Recorder conserve ses attributs de latitude et de longitude, ce que toutes les intégrations ne font pas (XPengTK, par exemple, non) ; si les capteurs sont définis, ils ont la priorité. Les tuiles de la carte sont demandées à OpenStreetMap, qui reçoit la zone de l’itinéraire ; hors ligne, l’itinéraire est dessiné sur un fond neutre.','Für die Routenkarte jeder Fahrt („Route anzeigen“) die Breiten- und Längengrad-Sensoren angeben: Recorder speichert ihren numerischen Verlauf. Eine Standort-Entität (device_tracker) funktioniert nur, wenn Recorder ihre Breiten- und Längengrad-Attribute speichert, was nicht jede Integration tut (XPengTK zum Beispiel nicht); sind die Sensoren gesetzt, haben sie Vorrang. Die Kartenkacheln werden von OpenStreetMap angefordert, das den Routenbereich erhält; offline wird die Route auf neutralem Hintergrund gezeichnet.','Per la mappa del percorso di ogni viaggio («Vedi percorso»), indica i sensori di latitudine e longitudine: Recorder conserva la loro cronologia numerica. Un’entità di posizione (device_tracker) serve solo se Recorder conserva i suoi attributi di latitudine e longitudine, cosa che non tutte le integrazioni fanno (XPengTK, ad esempio, no); se i sensori sono impostati, hanno la precedenza. Le tessere della mappa sono richieste a OpenStreetMap, che riceve la zona del percorso; offline, il percorso è disegnato su sfondo neutro.','Geef voor de routekaart van elke rit («Route bekijken») de breedte- en lengtegraadsensoren op: Recorder bewaart hun numerieke geschiedenis. Een locatie-entiteit (device_tracker) werkt alleen als Recorder de breedte- en lengtegraadattributen bewaart, wat niet elke integratie doet (XPengTK bijvoorbeeld niet); als de sensoren zijn ingesteld, hebben zij voorrang. Kaarttegels worden opgevraagd bij OpenStreetMap, dat het routegebied ontvangt; offline wordt de route op een neutrale achtergrond getekend.']
 })){
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.17.0-beta.1';
+const VERSION = '1.17.0-beta.2';
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -3315,6 +3317,14 @@ const SPECS={
     exclude:/voltage|voltaje|power|potencia/},
   preheat:{domains:['binary_sensor','input_boolean','switch','sensor'],
     strong:/battery preheat|precalentamiento|precondition|preconditionnement|vorkonditionierung|precondizionamento|voorverwarming/},
+  // Separate coordinate sensors: their numeric state history is
+  // what Recorder keeps, unlike tracker attributes.
+  latitude:{domains:['sensor'],units:['°','deg','degrees','grados'],
+    strong:/latitude|latitud|breitengrad|latitudine|breedtegraad|\blat\b/,
+    exclude:/longitude|longitud|langengrad|longitudine|lengtegraad/},
+  longitude:{domains:['sensor'],units:['°','deg','degrees','grados'],
+    strong:/longitude|longitud|langengrad|longitudine|lengtegraad|\blon\b|\blng\b/,
+    exclude:/latitude|latitud|breitengrad|latitudine|breedtegraad/},
   // Trackers are recognised by name and, stronger still, by actually
   // carrying latitude/longitude attributes (a vehicle tracker with a
   // cryptic name still qualifies; phones are excluded by name).
@@ -3392,6 +3402,7 @@ const FIELD_ROLES={
   distance_entity:'distance',charged_entity:'charged_energy',
   solar_entity:'solar_energy',cost_entity:'cost',
   solar_savings_entity:'solar_savings',location_entity:'location',
+  latitude_entity:'latitude',longitude_entity:'longitude',
   front_left:'pressure_front_left',front_right:'pressure_front_right',
   rear_left:'pressure_rear_left',rear_right:'pressure_rear_right'
 };
@@ -3402,6 +3413,8 @@ function roleForEditorField(name,hint){
 // Generic fields carry a user-visible name instead of a fixed key;
 // map the standard names (any supported language, folded) to roles.
 const LABEL_ROLES=[
+  [/latitud|latitude|breitengrad|latitudine|breedtegraad/,'latitude'],
+  [/longitud|longitude|langengrad|longitudine|lengtegraad/,'longitude'],
   [/ubicacion|location|localisation|standort|posizione|locatie|gps/,'location'],
   [/odometro|odometer|mileage|kilometerstand|compteur kilometrique|contachilometri|kilometerteller/,'odometer'],
   [/autonomia|range|reichweite|autonomie|actieradius/,'range'],
@@ -3962,6 +3975,8 @@ class VEBuilderEditor extends HTMLElement {
         soc_entity:'Sensor de batería actual (opcional)',
         speed_entity:'Sensor de velocidad (opcional)',
         shift_entity:'Sensor de marcha (opcional)',
+        latitude_entity:'Sensor de latitud para rutas (opcional)',
+        longitude_entity:'Sensor de longitud para rutas (opcional)',
         location_entity:'Entidad de ubicación para rutas (opcional)',
         count:'Viajes a mostrar',
         days:'Días hacia atrás',
@@ -3982,6 +3997,7 @@ class VEBuilderEditor extends HTMLElement {
         const tripsForm=this.form(tripsPanel,{count:5,days:10,show_summary:true,summary_days:7,...trips},[
           entity('odometer_entity','sensor'),entity('soc_entity','sensor'),
           entity('speed_entity','sensor'),entity('shift_entity',['sensor','select']),
+          entity('latitude_entity','sensor'),entity('longitude_entity','sensor'),
           entity('location_entity',['device_tracker','person']),
           numeric('count',1,20),numeric('days',1,30),bool('show_summary'),numeric('summary_days',1,30),
           numeric('usable_battery_kwh',0,300,0.1)
@@ -3991,7 +4007,7 @@ class VEBuilderEditor extends HTMLElement {
         hint.textContent=this.t('Los viajes se reconstruyen del historial de Home Assistant: con sensor de marcha se usan los tramos en D/R hasta P; sin él, los incrementos del odómetro. La lista depende de cuánto historial conserve Recorder. El consumo solo se estima si indicas la capacidad útil.');
         tripsPanel.append(hint);
         const routeHint=document.createElement('p');routeHint.className='muted';
-        routeHint.textContent=this.t('Con una entidad de ubicación (device_tracker con latitud y longitud) cada viaje muestra un botón «Ver ruta» con el mapa de su recorrido. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.');
+        routeHint.textContent=this.t('Para el mapa de ruta de cada viaje («Ver ruta»), indica los sensores de latitud y longitud: Recorder guarda su historial numérico. Una entidad de ubicación (device_tracker) solo sirve si Recorder guarda sus atributos de latitud y longitud, algo que no hacen todas las integraciones (XPengTK, por ejemplo, no); si están los sensores, mandan ellos. Las teselas del mapa se piden a OpenStreetMap, que recibe la zona de la ruta; sin conexión, la ruta se dibuja sobre fondo neutro.');
         tripsPanel.append(routeHint);
       }
     }else if(block.type==='expenses'){
@@ -4618,10 +4634,16 @@ const batteryStyles=`
 
 // Recent trips ("Viajes recientes") is opt-in per Statistics block:
 // block.statistics.trips = {enabled, odometer_entity, soc_entity,
-// speed_entity, shift_entity, location_entity, count, days,
-// usable_battery_kwh, show_summary, summary_days}. The optional
-// location_entity (a device_tracker with latitude/longitude
-// attributes) adds a per-trip route map. The summary (last `summary_days`,
+// speed_entity, shift_entity, latitude_entity, longitude_entity,
+// location_entity, count, days, usable_battery_kwh, show_summary,
+// summary_days}. The optional route entities add a per-trip route
+// map: separate latitude/longitude sensors are preferred, because
+// Recorder keeps their numeric state history, while a
+// device_tracker's latitude/longitude attributes are not recorded
+// by every integration (XPengTK, for one, only records its
+// home/not_home state changes, so its tracker history has no
+// positions at all). location_entity remains as a fallback for
+// trackers whose attributes do reach Recorder. The summary (last `summary_days`,
 // 7 by default, or fewer when `days` is smaller) is shown unless
 // show_summary is false.
 // Integrations rarely expose trip entities, so trips are rebuilt from
@@ -4801,17 +4823,36 @@ function buildTrips(history,options={},units={}){
   return trips.reverse();
 }
 // --- Trip route map -------------------------------------------------
-// The route is rebuilt on demand from the location entity history in
-// the trip window. Home Assistant's history/history_during_period
-// with minimal_response and significant_changes_only:false returns
-// compressed rows {s, a, lu} where `a` carries the attributes; the
-// attributes may only be present when they change, so the last known
-// latitude/longitude is carried forward across rows. Full rows
-// ({state, attributes, last_updated}) are accepted too. Coordinates
-// only ever live in memory for rendering: they are never stored in
-// the configuration or exported.
-function tripRouteKey(blockId,locationEntity,trip){
-  return [blockId,locationEntity,trip?.start,trip?.end].join('|');
+// The route is rebuilt on demand from position history in the trip
+// window. Two sources, in priority order:
+// 1. latitude_entity + longitude_entity: numeric sensors whose
+//    state history Recorder keeps. Their readings are paired by
+//    time, carrying each sensor's last known value forward to the
+//    other sensor's timestamps (Home Assistant states are piecewise
+//    constant, so that is exactly what each sensor reported then).
+// 2. location_entity: a device_tracker/person whose
+//    latitude/longitude attributes reach Recorder. Home Assistant's
+//    history/history_during_period with minimal_response and
+//    significant_changes_only:false returns compressed rows
+//    {s, a, lu} where `a` carries the attributes; the attributes may
+//    only be present when they change, so the last known
+//    latitude/longitude is carried forward across rows. Full rows
+//    ({state, attributes, last_updated}) are accepted too.
+// Coordinates only ever live in memory for rendering: they are
+// never stored in the configuration or exported.
+function tripRouteSource(options={}){
+  if(options.latitude_entity&&options.longitude_entity)
+    return {kind:'coordinates',
+      latitude:options.latitude_entity,longitude:options.longitude_entity};
+  if(options.location_entity)
+    return {kind:'tracker',location:options.location_entity};
+  return null;
+}
+function tripRouteKey(blockId,source,trip){
+  const id=typeof source==='string'?source
+    :source?.kind==='coordinates'?source.latitude+'+'+source.longitude
+    :source?.location??'';
+  return [blockId,id,trip?.start,trip?.end].join('|');
 }
 const routeDistanceM=(a,b)=>{
   const lat=(a.lat+b.lat)/2*Math.PI/180;
@@ -4839,8 +4880,34 @@ function routePointsFromHistory(rows,window={}){
     if(lat<-90||lat>90||lon<-180||lon>180)continue;
     all.push({lat,lon,time});
   }
+  return cleanRoutePoints(all,{start,end,margin});
+}
+// Pair the latitude and longitude sensor histories by time: at every
+// timestamp where either sensor reported, the point uses that
+// reading plus the other sensor's last known value. A lone latitude
+// or longitude sensor yields no route at all.
+function routePointsFromCoordinateHistory(latitudeRows,longitudeRows,window={}){
+  const latitudes=tripNumbers(latitudeRows)
+    .filter(row=>row.value>=-90&&row.value<=90);
+  const longitudes=tripNumbers(longitudeRows)
+    .filter(row=>row.value>=-180&&row.value<=180);
+  if(!latitudes.length||!longitudes.length)return [];
+  const all=[];
+  let lat=null,lon=null,latIndex=0,lonIndex=0;
+  while(latIndex<latitudes.length||lonIndex<longitudes.length){
+    const nextLat=latitudes[latIndex],nextLon=longitudes[lonIndex];
+    const time=Math.min(nextLat?.time??Infinity,nextLon?.time??Infinity);
+    while(latitudes[latIndex]?.time===time)lat=latitudes[latIndex++].value;
+    while(longitudes[lonIndex]?.time===time)lon=longitudes[lonIndex++].value;
+    if(lat!==null&&lon!==null)all.push({lat,lon,time});
+  }
+  return cleanRoutePoints(all,window);
+}
+function cleanRoutePoints(all,window={}){
+  const start=window.start??-Infinity,end=window.end??Infinity;
+  const margin=window.marginMs??15*60000;
   // Points inside the trip, plus the nearest known position just
-  // before the start and just after the end (trackers report
+  // before the start and just after the end (integrations report
   // sparsely, so the exact boundary rarely has its own reading).
   const before=all.filter(point=>point.time<start&&point.time>=start-margin).at(-1);
   const inside=all.filter(point=>point.time>=start&&point.time<=end);
@@ -4950,7 +5017,7 @@ function routeMapLayout(points,options={}){
 }
 function renderTripRoute(card,block,trip){
   const options=tripOptions(block);
-  const entry=card._tripRoutes?.get(tripRouteKey(block.id,options.location_entity,trip));
+  const entry=card._tripRoutes?.get(tripRouteKey(block.id,tripRouteSource(options),trip));
   if(!entry||entry.loading)
     return `<p class="ve-trip-route-status" role="status">${escape(card.t('Cargando ruta…'))}</p>`;
   if(entry.error)
@@ -5003,11 +5070,12 @@ function renderRecentTrips(card,block){
       ?format(trip.consumption,1,card.lang)+' kWh/100 '+trip.distanceUnit:'';
     const soc=trip.socStart!==undefined&&trip.socEnd!==undefined
       ?pct(trip.socStart)+' → '+pct(trip.socEnd):'';
-    // Optional route map: only with a configured location entity,
-    // toggled per trip and kept open across sensor updates.
-    const routeOpen=Boolean(tripOptions(block).location_entity)
+    // Optional route map: only with a configured route source
+    // (latitude/longitude sensors, or a location entity), toggled
+    // per trip and kept open across sensor updates.
+    const routeOpen=Boolean(tripRouteSource(tripOptions(block)))
       &&card._tripRouteOpen?.get(block.id)===trip.start;
-    const routeButton=tripOptions(block).location_entity
+    const routeButton=tripRouteSource(tripOptions(block))
       ?`<button type="button" class="ve-trip-route-button" data-trip-route="${escape(block.id)}" data-trip-start="${trip.start}" aria-expanded="${routeOpen}">${escape(card.t(routeOpen?'Ocultar ruta':'Ver ruta'))}</button>`:'';
     return `<li><div class="ve-trip-row"><div><b>${escape(date.format(trip.start))}</b>${details?`<small>${escape(details)}</small>`:''}${routeButton}</div><div class="ve-recent-amount"><b>${escape(consumption)}</b>${soc?`<small class="ve-trip-soc">${escape(soc)}</small>`:''}</div></div>${routeOpen?renderTripRoute(card,block,trip):''}</li>`;
   }).join('');
@@ -5772,11 +5840,12 @@ class VEBuilderCard extends HTMLElement {
     this._tripRoutes??=new Map();
     for(const block of this.config.blocks.filter(item=>item.type==='statistics')){
       const options=tripOptions(block);
+      const source=tripRouteSource(options);
       const openStart=this._tripRouteOpen?.get(block.id);
-      if(!options.location_entity||openStart===undefined)continue;
+      if(!source||openStart===undefined)continue;
       const trip=this._recentTrips?.get(block.id)?.trips?.find(item=>item.start===openStart);
       if(!trip)continue;
-      const key=tripRouteKey(block.id,options.location_entity,trip);
+      const key=tripRouteKey(block.id,source,trip);
       if(this._tripRoutes.has(key))continue;
       const entry={loading:true};
       this._tripRoutes.set(key,entry);
@@ -5786,14 +5855,19 @@ class VEBuilderCard extends HTMLElement {
         type:'history/history_during_period',
         start_time:new Date(trip.start-margin).toISOString(),
         end_time:new Date(Math.min(trip.end+margin,Date.now())).toISOString(),
-        entity_ids:[options.location_entity],
-        // Attributes carry latitude/longitude, so they must be kept;
-        // attribute-only changes matter too.
-        minimal_response:true,no_attributes:false,
+        entity_ids:source.kind==='coordinates'
+          ?[source.latitude,source.longitude]:[source.location],
+        // Tracker attributes carry latitude/longitude, so they must
+        // be kept there; coordinate sensors only need their numeric
+        // state history, which Recorder always keeps.
+        minimal_response:true,no_attributes:source.kind==='coordinates',
         significant_changes_only:false,include_start_time_state:true,
       }).then(history=>{
-        entry.points=decimateRoutePoints(routePointsFromHistory(
-          history?.[options.location_entity],{start:trip.start,end:trip.end}));
+        const window={start:trip.start,end:trip.end};
+        entry.points=decimateRoutePoints(source.kind==='coordinates'
+          ?routePointsFromCoordinateHistory(
+            history?.[source.latitude],history?.[source.longitude],window)
+          :routePointsFromHistory(history?.[source.location],window));
       }).catch(()=>{entry.error=true;}).finally(()=>{
         if(this._tripRoutes.get(key)!==entry)return;
         entry.loading=false;
@@ -6041,7 +6115,7 @@ class VEBuilderCard extends HTMLElement {
         const block=this.config.blocks.find(item=>item.id===blockId);
         const trip=this._recentTrips?.get(blockId)?.trips?.find(item=>item.start===start);
         if(block&&trip){
-          const key=tripRouteKey(blockId,tripOptions(block).location_entity,trip);
+          const key=tripRouteKey(blockId,tripRouteSource(tripOptions(block)),trip);
           if(this._tripRoutes?.get(key)?.error)this._tripRoutes.delete(key);
         }
       }

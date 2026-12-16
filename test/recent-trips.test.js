@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
-import {tripsEnabled,tripCount,tripDays,tripSummaryDays,tripsSummary,buildTrips,renderRecentTrips,tripRouteKey,routePointsFromHistory,decimateRoutePoints,routeMapLayout} from '../src/trips.js';
+import {tripsEnabled,tripCount,tripDays,tripSummaryDays,tripsSummary,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,routeMapLayout} from '../src/trips.js';
 import {translate,missingTranslations} from '../src/i18n.js';
 import {exportCard,inspectCardImport} from '../src/transfer.js';
 
@@ -158,17 +158,21 @@ test('rendered list honours count and reports empty or loading states',()=>{
 });
 
 test('trips configuration survives export and clears entities when sharing',()=>{
-  const config={blocks:[{id:'stats',type:'statistics',statistics:{trips:{...options,show_summary:false,summary_days:30,location_entity:'device_tracker.car'}}}]};
+  const config={blocks:[{id:'stats',type:'statistics',statistics:{trips:{...options,show_summary:false,summary_days:30,location_entity:'device_tracker.car',latitude_entity:'sensor.latitude_car',longitude_entity:'sensor.longitude_car'}}}]};
   const {config:imported}=inspectCardImport(exportCard(config));
   assert.equal(imported.blocks[0].statistics.trips.odometer_entity,'sensor.odometer');
   assert.equal(imported.blocks[0].statistics.trips.usable_battery_kwh,87.5);
   assert.equal(imported.blocks[0].statistics.trips.show_summary,false);
   assert.equal(imported.blocks[0].statistics.trips.summary_days,30);
   assert.equal(imported.blocks[0].statistics.trips.location_entity,'device_tracker.car');
+  assert.equal(imported.blocks[0].statistics.trips.latitude_entity,'sensor.latitude_car');
+  assert.equal(imported.blocks[0].statistics.trips.longitude_entity,'sensor.longitude_car');
   const shared=JSON.parse(exportCard(config,{includeEntities:false}));
   assert.equal(shared.card.blocks[0].statistics.trips.odometer_entity,'');
   assert.equal(shared.card.blocks[0].statistics.trips.shift_entity,'');
   assert.equal(shared.card.blocks[0].statistics.trips.location_entity,'');
+  assert.equal(shared.card.blocks[0].statistics.trips.latitude_entity,'');
+  assert.equal(shared.card.blocks[0].statistics.trips.longitude_entity,'');
 });
 
 test('trip strings are translated in every supported language',()=>{
@@ -181,7 +185,8 @@ test('trip strings are translated in every supported language',()=>{
     'Consumo medio','Viaje más largo','Mostrar resumen de viajes','Días del resumen de viajes',
     'Ver ruta','Ocultar ruta','Cargando ruta…','Ruta no disponible.',
     'Sin datos de ubicación para este viaje.','Mapa de la ruta del viaje',
-    'Inicio de la ruta','Fin de la ruta','Entidad de ubicación para rutas (opcional)'];
+    'Inicio de la ruta','Fin de la ruta','Entidad de ubicación para rutas (opcional)',
+    'Sensor de latitud para rutas (opcional)','Sensor de longitud para rutas (opcional)'];
   // A Portuguese cognate is legitimately identical to Spanish.
   const identical={pt:['Sensor de marcha (opcional)'],it:['Consumo medio']};
   for(const lang of ['en','pt','fr','de','it','nl'])
@@ -401,6 +406,74 @@ test('route points parse compressed attribute history with carry-forward',()=>{
   assert.deepEqual(routePointsFromHistory(undefined,{start:T,end:T+38*min}),[]);
   assert.equal(routePointsFromHistory(routeRows([0,40,-3],[5,40,-3]),
     {start:T,end:T+38*min}).length,1);
+});
+
+test('route points pair latitude and longitude sensor histories by time',()=>{
+  const latitude=rows([-5,40.000],[0,40.010],[10,40.020],[20,40.030],[40,40.031]);
+  // Longitude reports at different times than latitude.
+  const longitude=rows([-4,-3.000],[3,-3.010],[13,-3.005],[23,-3.000],[41,-3.000]);
+  const points=routePointsFromCoordinateHistory(latitude,longitude,
+    {start:T,end:T+38*min});
+  // Each timestamp uses the other sensor's last known value; the
+  // nearest point before the start and after the end are kept.
+  assert.deepEqual(points.map(point=>[point.lat,point.lon]),[
+    [40.000,-3.000],[40.010,-3.000],[40.010,-3.010],[40.020,-3.010],
+    [40.020,-3.005],[40.030,-3.005],[40.030,-3.000],[40.031,-3.000]
+  ]);
+  // Full (non-minimal) rows and unavailable states are handled.
+  const full=routePointsFromCoordinateHistory(
+    [{state:'40.0',last_updated:new Date(T).toISOString()},
+     {state:'unavailable',last_updated:new Date(T+5*min).toISOString()},
+     {state:'40.01',last_updated:new Date(T+10*min).toISOString()}],
+    [{state:'-3.0',last_updated:new Date(T).toISOString()},
+     {state:'-3.01',last_updated:new Date(T+10*min).toISOString()}],
+    {start:T,end:T+38*min});
+  assert.deepEqual(full.map(point=>[point.lat,point.lon]),
+    [[40,-3],[40.01,-3.01]]);
+  // Out-of-range readings never become points.
+  assert.deepEqual(routePointsFromCoordinateHistory(
+    rows([0,140],[10,150]),rows([0,-3],[10,-3.01]),
+    {start:T,end:T+38*min}),[]);
+  // A lone coordinate sensor yields no route.
+  assert.deepEqual(routePointsFromCoordinateHistory(latitude,undefined,
+    {start:T,end:T+38*min}),[]);
+  assert.deepEqual(routePointsFromCoordinateHistory(undefined,longitude,
+    {start:T,end:T+38*min}),[]);
+  assert.deepEqual(routePointsFromCoordinateHistory([],[],
+    {start:T,end:T+38*min}),[]);
+});
+
+test('latitude/longitude sensors take priority over the tracker',()=>{
+  const both={latitude_entity:'sensor.lat',longitude_entity:'sensor.lon',
+    location_entity:'device_tracker.car'};
+  assert.deepEqual(tripRouteSource(both),
+    {kind:'coordinates',latitude:'sensor.lat',longitude:'sensor.lon'});
+  assert.deepEqual(tripRouteSource({location_entity:'device_tracker.car'}),
+    {kind:'tracker',location:'device_tracker.car'});
+  // Half a coordinate pair is not a route source on its own, and
+  // does not block the tracker fallback.
+  assert.equal(tripRouteSource({latitude_entity:'sensor.lat'}),null);
+  assert.equal(tripRouteSource({longitude_entity:'sensor.lon'}),null);
+  assert.deepEqual(tripRouteSource({latitude_entity:'sensor.lat',
+    location_entity:'device_tracker.car'}),
+    {kind:'tracker',location:'device_tracker.car'});
+  assert.equal(tripRouteSource({}),null);
+  assert.equal(tripRouteSource(),null);
+  // Cache keys differ per source, so switching sources refetches.
+  const trip={start:T,end:T+38*min};
+  assert.notEqual(tripRouteKey('stats',tripRouteSource(both),trip),
+    tripRouteKey('stats',tripRouteSource({location_entity:'device_tracker.car'}),trip));
+  // The button renders with coordinate sensors alone (no tracker).
+  const trips=buildTrips(history,options,{odometer:'km',speed:'km/h'});
+  const block={id:'stats',type:'statistics',statistics:{trips:
+    {...options,latitude_entity:'sensor.lat',longitude_entity:'sensor.lon'}}};
+  const card={lang:'es',_hass:{config:{time_zone:'UTC'}},
+    t:value=>translate(value,'es'),
+    _recentTrips:new Map([['stats',{trips}]])};
+  assert.match(renderRecentTrips(card,block),/Ver ruta/);
+  const latOnly={id:'stats',type:'statistics',statistics:{trips:
+    {...options,latitude_entity:'sensor.lat'}}};
+  assert.doesNotMatch(renderRecentTrips(card,latOnly),/Ver ruta/);
 });
 
 test('route decimation keeps the shape and the endpoints',()=>{
