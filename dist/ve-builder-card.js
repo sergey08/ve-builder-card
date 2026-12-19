@@ -2223,6 +2223,9 @@ Object.assign(EN,{
   "Recientes": "Recent",
   "No hay sesiones en este periodo.": "No sessions in this period.",
   "Cargas recientes": "Recent charges",
+  "Voltaje de carga": "Charging voltage",
+  "Carga en corriente alterna": "Alternating current charging",
+  "Carga rápida en corriente continua": "DC fast charging",
   "Manguera de carga": "Charging cable",
   "No hay sesiones en los últimos 7 días.": "No sessions in the last 7 days.",
   "Histórico de distancia, carga y coste.": "Distance, charging and cost history.",
@@ -2595,7 +2598,7 @@ for(const [key,labels] of Object.entries({
   'Personalizado':['Benutzerdefiniert','Personnalisé','Personalizzato','Personalizado','Aangepast']
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
 
-for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Ladevorgänge","Recharges récentes","Ricariche recenti","Carregamentos recentes","Recente laadsessies"],"Manguera de carga":["Ladekabel","Câble de recharge","Cavo di ricarica","Cabo de carregamento","Laadkabel"],"No hay sesiones en los últimos 7 días.":["Keine Ladevorgänge in den letzten 7 Tagen.","Aucune recharge ces 7 derniers jours.","Nessuna ricarica negli ultimi 7 giorni.","Sem sessões nos últimos 7 dias.","Geen sessies in de afgelopen 7 dagen."]})){
+for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Ladevorgänge","Recharges récentes","Ricariche recenti","Carregamentos recentes","Recente laadsessies"],"Manguera de carga":["Ladekabel","Câble de recharge","Cavo di ricarica","Cabo de carregamento","Laadkabel"],"Voltaje de carga":["Ladespannung","Tension de charge","Tensione di ricarica","Tensão de carregamento","Laadspanning"],"Carga en corriente alterna":["Wechselstromladen","Recharge en courant alternatif","Ricarica in corrente alternata","Carregamento em corrente alternada","Laden met wisselstroom"],"Carga rápida en corriente continua":["DC-Schnellladen","Recharge rapide en courant continu","Ricarica rapida in corrente continua","Carregamento rápido em corrente contínua","DC-snelladen"],"No hay sesiones en los últimos 7 días.":["Keine Ladevorgänge in den letzten 7 Tagen.","Aucune recharge ces 7 derniers jours.","Nessuna ricarica negli ultimi 7 giorni.","Sem sessões nos últimos 7 dias.","Geen sessies in de afgelopen 7 dagen."]})){
   ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
 }
 
@@ -2743,7 +2746,30 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.17.0';
+const VERSION = '1.18.0-beta.1';
+// AC/DC charge classification. Voltage wins when known: AC charging reports
+// mains voltage (about 230 V per phase in Europe) while DC fast charging
+// reports pack voltage, well above 300 V. Without voltage, peak power above
+// the fleet AC ceiling (11 kW onboard chargers) means DC, the same rule the
+// XPengTK data panel uses; a slow DC session under that peak reads as AC.
+// No usable signal means unknown and no badge is shown.
+function chargeType({peakPowerKw=null,maxVoltage=null}={}){
+  const voltage=number(maxVoltage),peak=number(peakPowerKw);
+  if(voltage!==null&&voltage>0)return voltage>300?'DC':'AC';
+  if(peak!==null&&peak>0)return peak>=12?'DC':'AC';
+  return null;
+}
+function sessionPeak(rows,start,end,scale=1){
+  let peak=null;
+  for(const row of rows??[]){
+    if(row.time<start||row.time>end)continue;
+    const value=number(row.state);
+    if(value===null)continue;
+    const scaled=value*scale;
+    if(peak===null||scaled>peak)peak=scaled;
+  }
+  return peak;
+}
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
@@ -4029,7 +4055,7 @@ class VEBuilderEditor extends HTMLElement {
       }
     }else if(block.type==='expenses'){
       const charges=this.panel(panel,block.id+'-recent-charges','Cargas recientes');
-      const chargeLabels={connector_entity:'Manguera de carga',charged_entity:'Energía cargada',cost_entity:'Coste de carga',solar_savings_entity:'Ahorro solar'};
+      const chargeLabels={connector_entity:'Manguera de carga',charged_entity:'Energía cargada',cost_entity:'Coste de carga',solar_savings_entity:'Ahorro solar',power_entity:'Potencia de carga',voltage_entity:'Voltaje de carga'};
       const chargeForm=this.form(charges,block.recent_charges??{},Object.keys(chargeLabels).map(key=>entity(key,key==='connector_entity'?'binary_sensor':'sensor')),patch=>{
         block.recent_charges={...block.recent_charges,...patch};
         this.emit();
@@ -5869,13 +5895,13 @@ class VEBuilderCard extends HTMLElement {
     const blocks=this.config.blocks.filter(block=>block.type==='expenses');
     this._recentCharges??=new Map();
     for(const block of blocks){
-      const {connector_entity:connector,charged_entity:energy,cost_entity:cost,solar_savings_entity:savings}=block.recent_charges??{};
+      const {connector_entity:connector,charged_entity:energy,cost_entity:cost,solar_savings_entity:savings,power_entity:power,voltage_entity:voltage}=block.recent_charges??{};
       if(!connector){this._recentCharges.delete(block.id);continue;}
       const counters={energy,cost,savings};
-      const ids=[...new Set([connector,...Object.values(counters)].filter(Boolean))];
+      const ids=[...new Set([connector,...Object.values(counters),power,voltage].filter(Boolean))];
       const range=this._recentChargeRanges?.get(block.id);
       const timeZone=this._hass.config?.time_zone;
-      const key=JSON.stringify([connector,counters,range,timeZone]),old=this._recentCharges.get(block.id);
+      const key=JSON.stringify([connector,counters,power,voltage,range,timeZone]),old=this._recentCharges.get(block.id);
       if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
       const entry={key,loading:true};
       this._recentCharges.set(block.id,entry);
@@ -5921,6 +5947,13 @@ class VEBuilderCard extends HTMLElement {
             start=null;
           }
           if(state==='on'||state==='off')previous=state;
+        }
+        const powerUnit=this.state[power]?.attributes?.unit_of_measurement;
+        const powerScale=powerUnit==='W'?0.001:powerUnit==='MW'?1000:1;
+        for(const session of sessions){
+          session.peakPowerKw=power?sessionPeak(readings(power),session.start,session.end,powerScale):null;
+          session.maxVoltage=voltage?sessionPeak(readings(voltage),session.start,session.end):null;
+          session.chargeType=chargeType(session);
         }
         entry.sessions=sessions.filter(({start})=>{
           if(!range)return true;
@@ -6214,11 +6247,12 @@ class VEBuilderCard extends HTMLElement {
       };
       const savings=session.savings>0?showAmount(session.savings,block.recent_charges.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
       const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.recent_charges.cost_entity,'Coste de carga','ve-charge-cost'):'';
-      return `<li><div><b>${escape(date.format(session.start))}</b><small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
+      const badge=session.chargeType?` <span class="ve-charge-type ve-charge-type-${session.chargeType.toLowerCase()}" title="${escape(this.t(session.chargeType==='DC'?'Carga rápida en corriente continua':'Carga en corriente alterna'))}">${session.chargeType}</span>`:'';
+      return `<li><div><b>${escape(date.format(session.start))}</b>${badge}<small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
     }).join('');
     const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
     const last=entry?.sessions?.[0];
-    const lastSummary=last?[this.t('Última carga'),date.format(last.start),
+    const lastSummary=last?[this.t('Última carga'),date.format(last.start),last.chargeType??'',
       Number.isFinite(last.energy)?[format(last.energy,2,this.lang),unit].filter(Boolean).join(' '):''].filter(Boolean).join(' · '):'';
     return `<style>
       .ve-recent-charges{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
@@ -6230,6 +6264,9 @@ class VEBuilderCard extends HTMLElement {
       .ve-charge-controls input,.ve-charge-controls select,.ve-charge-controls button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:6px;padding:4px}
       .ve-recent-charges .ve-charge-cost{color:var(--error-color,#db4437)}
       .ve-recent-charges .ve-charge-savings{color:var(--success-color,#43a047)}
+      .ve-charge-type{display:inline-block;vertical-align:2px;margin-inline-start:6px;padding:1px 7px;border-radius:999px;font-size:.72em;font-weight:700;letter-spacing:.04em;line-height:1.5}
+      .ve-charge-type-ac{color:var(--success-color,#43a047);background:color-mix(in srgb,var(--success-color,#43a047) 16%,transparent)}
+      .ve-charge-type-dc{color:var(--info-color,#2196f3);background:color-mix(in srgb,var(--info-color,#2196f3) 16%,transparent)}
       .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
       .ve-recent-charges h3{font-size:1em}
       .ve-recent-charges>summary{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;cursor:pointer;min-height:32px;padding:4px 2px}

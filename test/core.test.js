@@ -16,3 +16,25 @@ test('vehicle openings distinguish open, closed, unavailable and unmatched state
  assert.equal(openingState(undefined),'unknown');assert.equal(openingState({state:'open'},{open_value:'open',closed_value:'closed'}),'open');
  assert.equal(openingState({state:'closed'},{open_value:'open',closed_value:'closed'}),'closed');
 });
+
+import {chargeType,sessionPeak} from '../src/core.js';
+test('charge type: voltage wins, AC mains vs DC pack voltage',()=>{
+  assert.equal(chargeType({maxVoltage:230.1,peakPowerKw:5.3}),'AC');
+  assert.equal(chargeType({maxVoltage:612,peakPowerKw:6}),'DC');
+  assert.equal(chargeType({maxVoltage:0,peakPowerKw:5.3}),'AC');
+});
+test('charge type: peak power fallback above the AC ceiling means DC',()=>{
+  assert.equal(chargeType({peakPowerKw:11}),'AC');
+  assert.equal(chargeType({peakPowerKw:12}),'DC');
+  assert.equal(chargeType({peakPowerKw:120}),'DC');
+});
+test('charge type: no usable signal stays unknown, no badge invented',()=>{
+  assert.equal(chargeType({}),null);
+  assert.equal(chargeType({peakPowerKw:0,maxVoltage:null}),null);
+  assert.equal(chargeType({peakPowerKw:'unknown'}),null);
+});
+test('session peak only counts readings inside the session, scaled',()=>{
+  const rows=[{time:0,state:'9000'},{time:10,state:'5300'},{time:20,state:'unknown'},{time:30,state:'2000'},{time:40,state:'150000'}];
+  assert.equal(sessionPeak(rows,5,35,0.001),5.3);
+  assert.equal(sessionPeak(rows,50,60),null);
+});

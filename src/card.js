@@ -3,7 +3,7 @@ import {plainFieldStyles} from './styles.js';
 import {vehicleStatus,vehicleStatusStyles} from './vehicle-status.js';
 import {vehicleRain,rainStyles} from './rain.js';
 import {language,translate,standardLabel} from './i18n.js';
-import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
+import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,chargeType,sessionPeak,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
 import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles,parkedHistoryDays,parkedEnabled,parkedOptions,parkedTodayFromHistory} from './battery.js';
 import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,tripDayPickerEnabled,validTripDay,tripsForDay,tripDayCacheKey,tripLocalDate,routeMapLayout,routeMapSvg,zoomRouteMapView,panRouteMapView,ROUTE_MAP_MIN_ZOOM,ROUTE_MAP_MAX_ZOOM,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT} from './trips.js';
@@ -467,13 +467,13 @@ export class VEBuilderCard extends HTMLElement {
     const blocks=this.config.blocks.filter(block=>block.type==='expenses');
     this._recentCharges??=new Map();
     for(const block of blocks){
-      const {connector_entity:connector,charged_entity:energy,cost_entity:cost,solar_savings_entity:savings}=block.recent_charges??{};
+      const {connector_entity:connector,charged_entity:energy,cost_entity:cost,solar_savings_entity:savings,power_entity:power,voltage_entity:voltage}=block.recent_charges??{};
       if(!connector){this._recentCharges.delete(block.id);continue;}
       const counters={energy,cost,savings};
-      const ids=[...new Set([connector,...Object.values(counters)].filter(Boolean))];
+      const ids=[...new Set([connector,...Object.values(counters),power,voltage].filter(Boolean))];
       const range=this._recentChargeRanges?.get(block.id);
       const timeZone=this._hass.config?.time_zone;
-      const key=JSON.stringify([connector,counters,range,timeZone]),old=this._recentCharges.get(block.id);
+      const key=JSON.stringify([connector,counters,power,voltage,range,timeZone]),old=this._recentCharges.get(block.id);
       if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
       const entry={key,loading:true};
       this._recentCharges.set(block.id,entry);
@@ -519,6 +519,13 @@ export class VEBuilderCard extends HTMLElement {
             start=null;
           }
           if(state==='on'||state==='off')previous=state;
+        }
+        const powerUnit=this.state[power]?.attributes?.unit_of_measurement;
+        const powerScale=powerUnit==='W'?0.001:powerUnit==='MW'?1000:1;
+        for(const session of sessions){
+          session.peakPowerKw=power?sessionPeak(readings(power),session.start,session.end,powerScale):null;
+          session.maxVoltage=voltage?sessionPeak(readings(voltage),session.start,session.end):null;
+          session.chargeType=chargeType(session);
         }
         entry.sessions=sessions.filter(({start})=>{
           if(!range)return true;
@@ -812,11 +819,12 @@ export class VEBuilderCard extends HTMLElement {
       };
       const savings=session.savings>0?showAmount(session.savings,block.recent_charges.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
       const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.recent_charges.cost_entity,'Coste de carga','ve-charge-cost'):'';
-      return `<li><div><b>${escape(date.format(session.start))}</b><small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
+      const badge=session.chargeType?` <span class="ve-charge-type ve-charge-type-${session.chargeType.toLowerCase()}" title="${escape(this.t(session.chargeType==='DC'?'Carga rápida en corriente continua':'Carga en corriente alterna'))}">${session.chargeType}</span>`:'';
+      return `<li><div><b>${escape(date.format(session.start))}</b>${badge}<small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
     }).join('');
     const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
     const last=entry?.sessions?.[0];
-    const lastSummary=last?[this.t('Última carga'),date.format(last.start),
+    const lastSummary=last?[this.t('Última carga'),date.format(last.start),last.chargeType??'',
       Number.isFinite(last.energy)?[format(last.energy,2,this.lang),unit].filter(Boolean).join(' '):''].filter(Boolean).join(' · '):'';
     return `<style>
       .ve-recent-charges{margin:8px 12px;padding:8px;border:1px solid var(--divider-color);border-radius:10px}
@@ -828,6 +836,9 @@ export class VEBuilderCard extends HTMLElement {
       .ve-charge-controls input,.ve-charge-controls select,.ve-charge-controls button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:6px;padding:4px}
       .ve-recent-charges .ve-charge-cost{color:var(--error-color,#db4437)}
       .ve-recent-charges .ve-charge-savings{color:var(--success-color,#43a047)}
+      .ve-charge-type{display:inline-block;vertical-align:2px;margin-inline-start:6px;padding:1px 7px;border-radius:999px;font-size:.72em;font-weight:700;letter-spacing:.04em;line-height:1.5}
+      .ve-charge-type-ac{color:var(--success-color,#43a047);background:color-mix(in srgb,var(--success-color,#43a047) 16%,transparent)}
+      .ve-charge-type-dc{color:var(--info-color,#2196f3);background:color-mix(in srgb,var(--info-color,#2196f3) 16%,transparent)}
       .ve-recent-charges h3,.ve-recent-charges ul{margin:0;padding:0}
       .ve-recent-charges h3{font-size:1em}
       .ve-recent-charges>summary{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;cursor:pointer;min-height:32px;padding:4px 2px}

@@ -1,5 +1,28 @@
 import {translate} from './i18n.js';
-export const VERSION = '1.17.0';
+export const VERSION = '1.18.0-beta.1';
+// AC/DC charge classification. Voltage wins when known: AC charging reports
+// mains voltage (about 230 V per phase in Europe) while DC fast charging
+// reports pack voltage, well above 300 V. Without voltage, peak power above
+// the fleet AC ceiling (11 kW onboard chargers) means DC, the same rule the
+// XPengTK data panel uses; a slow DC session under that peak reads as AC.
+// No usable signal means unknown and no badge is shown.
+export function chargeType({peakPowerKw=null,maxVoltage=null}={}){
+  const voltage=number(maxVoltage),peak=number(peakPowerKw);
+  if(voltage!==null&&voltage>0)return voltage>300?'DC':'AC';
+  if(peak!==null&&peak>0)return peak>=12?'DC':'AC';
+  return null;
+}
+export function sessionPeak(rows,start,end,scale=1){
+  let peak=null;
+  for(const row of rows??[]){
+    if(row.time<start||row.time>end)continue;
+    const value=number(row.state);
+    if(value===null)continue;
+    const scaled=value*scale;
+    if(peak===null||scaled>peak)peak=scaled;
+  }
+  return peak;
+}
 export const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
   charged_entity:'Energía cargada',
