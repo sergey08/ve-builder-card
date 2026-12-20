@@ -2221,6 +2221,9 @@ Object.assign(EN,{
   "Recientes": "Recent",
   "No hay sesiones en este periodo.": "No sessions in this period.",
   "Cargas recientes": "Recent charges",
+  "Voltaje de carga": "Charging voltage",
+  "Carga en corriente alterna": "Alternating current charging",
+  "Carga rápida en corriente continua": "DC fast charging",
   "Manguera de carga": "Charging cable",
   "No hay sesiones en los últimos 7 días.": "No sessions in the last 7 days.",
   "Histórico de distancia, carga y coste.": "Distance, charging and cost history.",
@@ -2593,7 +2596,7 @@ for(const [key,labels] of Object.entries({
   'Personalizado':['Benutzerdefiniert','Personnalisé','Personalizzato','Personalizado','Aangepast']
 })){['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=labels[index];});}
 
-for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Ladevorgänge","Recharges récentes","Ricariche recenti","Carregamentos recentes","Recente laadsessies"],"Manguera de carga":["Ladekabel","Câble de recharge","Cavo di ricarica","Cabo de carregamento","Laadkabel"],"No hay sesiones en los últimos 7 días.":["Keine Ladevorgänge in den letzten 7 Tagen.","Aucune recharge ces 7 derniers jours.","Nessuna ricarica negli ultimi 7 giorni.","Sem sessões nos últimos 7 dias.","Geen sessies in de afgelopen 7 dagen."]})){
+for(const [key,translations] of Object.entries({"Cargas recientes":["Letzte Ladevorgänge","Recharges récentes","Ricariche recenti","Carregamentos recentes","Recente laadsessies"],"Manguera de carga":["Ladekabel","Câble de recharge","Cavo di ricarica","Cabo de carregamento","Laadkabel"],"Voltaje de carga":["Ladespannung","Tension de charge","Tensione di ricarica","Tensão de carregamento","Laadspanning"],"Carga en corriente alterna":["Wechselstromladen","Recharge en courant alternatif","Ricarica in corrente alternata","Carregamento em corrente alternada","Laden met wisselstroom"],"Carga rápida en corriente continua":["DC-Schnellladen","Recharge rapide en courant continu","Ricarica rapida in corrente continua","Carregamento rápido em corrente contínua","DC-snelladen"],"No hay sesiones en los últimos 7 días.":["Keine Ladevorgänge in den letzten 7 Tagen.","Aucune recharge ces 7 derniers jours.","Nessuna ricarica negli ultimi 7 giorni.","Sem sessões nos últimos 7 dias.","Geen sessies in de afgelopen 7 dagen."]})){
   ['de','fr','it','pt','nl'].forEach((code,index)=>{EXTRA[code][key]=translations[index];});
 }
 
