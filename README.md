@@ -104,7 +104,7 @@ In the Battery settings, choose the sensors manually or reuse the overview readi
 
 For XPengTK 0.6.49, enable **Show preheating** and select the status sensor and the vehicle target entity. The configurable services default to `xpeng.start_battery_preheating` and `xpeng.stop_battery_preheating`. Each action requires confirmation. If the state is unknown or unavailable, the controls are disabled. Leave preheating disabled on unsupported vehicles.
 
-In HACS or Marketplace, update VE Builder Card to `v1.10.1` and reload the dashboard. If you are using a beta, choose the stable release under **Redownload**.
+In the Marketplace, update VE Builder Card to `v1.10.1` and reload the dashboard. If you are using a beta, choose the stable release under **Redownload**.
 
 #### Parked consumption
 
@@ -324,7 +324,7 @@ En los ajustes de Batería puedes elegir los sensores manualmente o reutilizar l
 
 Para XPengTK 0.6.49, activa **Mostrar precalentamiento** y selecciona el sensor de estado y la entidad objetivo del vehículo. Los servicios configurables son `xpeng.start_battery_preheating` y `xpeng.stop_battery_preheating` de forma predeterminada. Cada acción requiere confirmación. Los botones se desactivan si el estado es desconocido o no está disponible. Deja el precalentamiento desactivado si el vehículo no lo admite.
 
-En HACS o Marketplace, actualiza VE Builder Card a `v1.10.1` y recarga el panel. Si utilizas una beta, selecciona la versión estable en **Volver a descargar**.
+En el Marketplace, actualiza VE Builder Card a `v1.10.1` y recarga el panel. Si utilizas una beta, selecciona la versión estable en **Volver a descargar**.
 
 ## Instalar desde el Marketplace
 
