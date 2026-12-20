@@ -2746,7 +2746,7 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.18.0-beta.1';
+const VERSION = '1.18.0-beta.2';
 // AC/DC charge classification. Voltage wins when known: AC charging reports
 // mains voltage (about 230 V per phase in Europe) while DC fast charging
 // reports pack voltage, well above 300 V. Without voltage, peak power above
@@ -2759,7 +2759,7 @@ function chargeType({peakPowerKw=null,maxVoltage=null}={}){
   if(peak!==null&&peak>0)return peak>=12?'DC':'AC';
   return null;
 }
-function sessionPeak(rows,start,end,scale=1){
+function sessionPeak(rows,start,end,scale=1,lookbackMs=0){
   let peak=null;
   for(const row of rows??[]){
     if(row.time<start||row.time>end)continue;
@@ -2767,6 +2767,19 @@ function sessionPeak(rows,start,end,scale=1){
     if(value===null)continue;
     const scaled=value*scale;
     if(peak===null||scaled>peak)peak=scaled;
+  }
+  if((peak===null||peak<=0)&&lookbackMs>0){
+    // Some cars stop reporting charge power/voltage for a whole plug-in
+    // session (asleep, short top-up inside a long connection). Fall back to
+    // the strongest reading shortly before plugging in, never after the
+    // session ends, so a later fast charge cannot relabel this session.
+    for(const row of rows??[]){
+      if(row.time<start-lookbackMs||row.time>=start)continue;
+      const value=number(row.state);
+      if(value===null)continue;
+      const scaled=value*scale;
+      if(peak===null||scaled>peak)peak=scaled;
+    }
   }
   return peak;
 }
@@ -5951,8 +5964,8 @@ class VEBuilderCard extends HTMLElement {
         const powerUnit=this.state[power]?.attributes?.unit_of_measurement;
         const powerScale=powerUnit==='W'?0.001:powerUnit==='MW'?1000:1;
         for(const session of sessions){
-          session.peakPowerKw=power?sessionPeak(readings(power),session.start,session.end,powerScale):null;
-          session.maxVoltage=voltage?sessionPeak(readings(voltage),session.start,session.end):null;
+          session.peakPowerKw=power?sessionPeak(readings(power),session.start,session.end,powerScale,12*3600000):null;
+          session.maxVoltage=voltage?sessionPeak(readings(voltage),session.start,session.end,1,12*3600000):null;
           session.chargeType=chargeType(session);
         }
         entry.sessions=sessions.filter(({start})=>{

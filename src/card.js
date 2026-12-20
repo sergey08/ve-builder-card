@@ -523,8 +523,8 @@ export class VEBuilderCard extends HTMLElement {
         const powerUnit=this.state[power]?.attributes?.unit_of_measurement;
         const powerScale=powerUnit==='W'?0.001:powerUnit==='MW'?1000:1;
         for(const session of sessions){
-          session.peakPowerKw=power?sessionPeak(readings(power),session.start,session.end,powerScale):null;
-          session.maxVoltage=voltage?sessionPeak(readings(voltage),session.start,session.end):null;
+          session.peakPowerKw=power?sessionPeak(readings(power),session.start,session.end,powerScale,12*3600000):null;
+          session.maxVoltage=voltage?sessionPeak(readings(voltage),session.start,session.end,1,12*3600000):null;
           session.chargeType=chargeType(session);
         }
         entry.sessions=sessions.filter(({start})=>{
