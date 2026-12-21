@@ -70,3 +70,44 @@ test('vehicle map headings and help have actual translations, including English 
  assert.equal(standardLabel('Cabin temperature','es'),'Interior');
  assert.equal(standardLabel('Mapa del XPeng G6','en'),'Mapa del XPeng G6');
 });
+
+test('standard action labels follow the card language, custom names do not',async()=>{
+ const {standardLabel}=await import('../src/i18n.js');
+ const expected={en:'Refresh',es:'Actualizar',pt:'Atualizar',fr:'Actualiser',de:'Aktualisieren',it:'Aggiorna',nl:'Vernieuwen'};
+ for(const [lang,label]of Object.entries(expected)){
+  assert.equal(standardLabel('Actualizar',lang),label);
+  assert.equal(standardLabel('Refresh',lang),label);
+ }
+ assert.equal(standardLabel('Bloquear','en'),'Lock');
+ assert.equal(standardLabel('Desbloquear','de'),'Entriegeln');
+ assert.equal(standardLabel('Encender','fr'),'Allumer');
+ assert.equal(standardLabel('Iniciar carga','en'),'Start charging');
+ assert.equal(standardLabel('Actualizar el XPeng','en'),'Actualizar el XPeng');
+ assert.equal(standardLabel('Actualizar','en',false),'Actualizar');
+});
+
+test('every interface key used in code is translated in all seven languages',async()=>{
+ const fs=await import('node:fs');
+ const {translate,missingTranslations}=await import('../src/i18n.js');
+ for(const code of ['pt','fr','de','it','nl'])assert.deepEqual(missingTranslations(code),[]);
+ const dir=new URL('../src/',import.meta.url);
+ const keys=new Set();
+ for(const file of fs.readdirSync(dir).filter(f=>f.endsWith('.js')&&f!=='i18n.js')){
+  const code=fs.readFileSync(new URL(file,dir),'utf8');
+  for(const m of code.matchAll(/(?:\bt|translate)\(\s*'((?:[^'\\]|\\.)*)'/g))keys.add(m[1].replace(/\\'/g,"'"));
+  for(const m of code.matchAll(/(?:\bt|translate)\(\s*"((?:[^"\\]|\\.)*)"/g))keys.add(m[1]);
+  for(const m of code.matchAll(/\bt\([^()]*?'((?:[^'\\]|\\.)*)'\s*:\s*'((?:[^'\\]|\\.)*)'\)/g)){keys.add(m[1]);keys.add(m[2]);}
+  for(const m of code.matchAll(/label:\s*'((?:[^'\\]|\\.)*)'/g))keys.add(m[1]);
+  for(const m of code.matchAll(/label:\s*"((?:[^"\\]|\\.)*)"/g))keys.add(m[1]);
+ }
+ const editor=fs.readFileSync(new URL('editor.js',dir),'utf8');
+ for(const m of editor.match(/const LABELS=\{([^}]*)\}/)[1].matchAll(/:\s*'((?:[^'\\]|\\.)*)'|:\s*"((?:[^"\\]|\\.)*)"/g))keys.add(m[1]??m[2]);
+ // Words spelled identically in the target language are not missing translations.
+ const identical={en:['Zoom','Manual'],fr:['Zoom'],de:['Zoom'],nl:['Zoom'],
+  it:['Zoom','Consumo medio'],
+  pt:['Zoom','Manual','Objetivo de carga','Temperatura interior','Temperatura exterior','Sensor de temperatura','Grupo','Personalizado','Aplicar','Confirmar','Cancelar','crítico','críticos','Tipo de indicador','Automático','Filtrar entidades por dispositivo (opcional)','Idioma','Título','Estilo','Mínimo','Máximo']};
+ for(const lang of ['en','pt','fr','de','it','nl']){
+  const missing=[...keys].filter(k=>k&&translate(k,lang)===k&&!identical[lang].includes(k));
+  assert.deepEqual(missing,[],`${lang} untranslated: ${missing.join(' | ')}`);
+ }
+});
