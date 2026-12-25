@@ -3,7 +3,7 @@ import {plainFieldStyles} from './styles.js';
 import {vehicleStatus,vehicleStatusStyles} from './vehicle-status.js';
 import {vehicleRain,rainStyles} from './rain.js';
 import {language,translate,standardLabel} from './i18n.js';
-import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,chargeType,sessionPeak,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
+import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,chargeType,sessionPeak,isNoChargeSession,visibleChargeSessions,lastChargeSession,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
 import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles,parkedHistoryDays,parkedEnabled,parkedOptions,parkedTodayFromHistory} from './battery.js';
 import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,tripDayPickerEnabled,validTripDay,tripsForDay,tripDayCacheKey,tripLocalDate,routeMapLayout,routeMapSvg,zoomRouteMapView,panRouteMapView,ROUTE_MAP_MIN_ZOOM,ROUTE_MAP_MAX_ZOOM,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT} from './trips.js';
@@ -809,21 +809,23 @@ export class VEBuilderCard extends HTMLElement {
     const range=this._recentChargeRanges?.get(block.id);
     const draft=this._recentChargeDrafts?.get(block.id)??range;
     const today=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-    const rows=entry?.sessions?.slice(0,limit).map(session=>{
+    const sessions=visibleChargeSessions(entry?.sessions,block.recent_charges.hide_no_charge_sessions===true,unit||'kWh');
+    const rows=sessions.slice(0,limit).map(session=>{
       const minutes=Math.round((session.end-session.start)/60000);
       const duration=[minutes>=60?Math.floor(minutes/60)+' h':'',minutes%60+' min'].filter(Boolean).join(' ');
-      const energy=Number.isFinite(session.energy)?[format(session.energy,2,this.lang),unit].filter(Boolean).join(' '):'';
+      const noCharge=isNoChargeSession(session,unit||'kWh');
+      const energy=noCharge?this.t('Sin carga · esperando excedentes'):Number.isFinite(session.energy)?[format(session.energy,2,this.lang),unit].filter(Boolean).join(' '):'';
       const showAmount=(value,id,label,className)=>{
         const unit=this.state[id]?.attributes?.unit_of_measurement??'';
         return `<small class="${className}">${escape(this.t(label)+' · '+[format(value,2,this.lang),unit].filter(Boolean).join(' '))}</small>`;
       };
-      const savings=session.savings>0?showAmount(session.savings,block.recent_charges.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
-      const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.recent_charges.cost_entity,'Coste de carga','ve-charge-cost'):'';
-      const badge=session.chargeType?` <span class="ve-charge-type ve-charge-type-${session.chargeType.toLowerCase()}" title="${escape(this.t(session.chargeType==='DC'?'Carga rápida en corriente continua':'Carga en corriente alterna'))}">${session.chargeType}</span>`:'';
+      const savings=!noCharge&&session.savings>0?showAmount(session.savings,block.recent_charges.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
+      const cost=!noCharge&&Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.recent_charges.cost_entity,'Coste de carga','ve-charge-cost'):'';
+      const badge=!noCharge&&session.chargeType?` <span class="ve-charge-type ve-charge-type-${session.chargeType.toLowerCase()}" title="${escape(this.t(session.chargeType==='DC'?'Carga rápida en corriente continua':'Carga en corriente alterna'))}">${session.chargeType}</span>`:'';
       return `<li><div><b>${escape(date.format(session.start))}</b>${badge}<small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
     }).join('');
     const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
-    const last=entry?.sessions?.[0];
+    const last=lastChargeSession(entry?.sessions,unit||'kWh');
     const lastSummary=last?[this.t('Última carga'),date.format(last.start),last.chargeType??'',
       Number.isFinite(last.energy)?[format(last.energy,2,this.lang),unit].filter(Boolean).join(' '):''].filter(Boolean).join(' · '):'';
     return `<style>

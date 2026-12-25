@@ -1,5 +1,5 @@
 import {translate} from './i18n.js';
-export const VERSION = '1.18.1';
+export const VERSION = '1.18.2-beta.1';
 // AC/DC charge classification. Voltage wins when known: AC charging reports
 // mains voltage (about 230 V per phase in Europe) while DC fast charging
 // reports pack voltage, well above 300 V. Without voltage, peak power above
@@ -35,6 +35,24 @@ export function sessionPeak(rows,start,end,scale=1,lookbackMs=0){
     }
   }
   return peak;
+}
+// A plug-in session that delivered (almost) no energy: the car sat plugged
+// in waiting for solar surplus that never came, or simply did not charge.
+// Below 0.05 kWh (50 Wh) counts as no charge; unknown energy never does, so
+// a missing counter cannot invent the label. Energy is normalised by unit.
+export const NO_CHARGE_MAX_KWH=0.05;
+export function isNoChargeSession(session,unit='kWh'){
+  const energy=number(session?.energy);
+  if(energy===null)return false;
+  const scale=unit==='Wh'?0.001:unit==='MWh'?1000:1;
+  return energy*scale<NO_CHARGE_MAX_KWH;
+}
+export function visibleChargeSessions(sessions,hideNoCharge=false,unit='kWh'){
+  const list=sessions??[];
+  return hideNoCharge?list.filter(session=>!isNoChargeSession(session,unit)):list;
+}
+export function lastChargeSession(sessions,unit='kWh'){
+  return (sessions??[]).find(session=>!isNoChargeSession(session,unit));
 }
 export const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
