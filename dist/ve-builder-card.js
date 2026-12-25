@@ -2802,13 +2802,14 @@ for(const [key,labels] of Object.entries({
 // that never came, so the session delivered no energy.
 for(const [key,labels] of Object.entries({
   'Sin carga · esperando excedentes':['No charge · waiting for surplus','Sem carregamento · à espera de excedentes','Aucune recharge · en attente de surplus','Keine Ladung · wartet auf Überschuss','Nessuna ricarica · in attesa di eccedenze','Geen lading · wacht op overschot'],
+  'Solo hay {count} sesiones visibles en el historial disponible.':['Only {count} visible sessions exist in the available history.','Só existem {count} sessões visíveis no histórico disponível.','Il n\'existe que {count} sessions visibles dans l\'historique disponible.','Im verfügbaren Verlauf gibt es nur {count} sichtbare Sitzungen.','Nella cronologia disponibile esistono solo {count} sessioni visibili.','Er bestaan slechts {count} zichtbare sessies in de beschikbare geschiedenis.'],
   'Ocultar sesiones sin carga':['Hide no-charge sessions','Ocultar sessões sem carregamento','Masquer les sessions sans recharge','Sitzungen ohne Ladung ausblenden','Nascondi sessioni senza ricarica','Sessies zonder lading verbergen']
 })){
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.18.2-beta.1';
+const VERSION = '1.18.2-beta.2';
 // AC/DC charge classification. Voltage wins when known: AC charging reports
 // mains voltage (about 230 V per phase in Europe) while DC fast charging
 // reports pack voltage, well above 300 V. Without voltage, peak power above
@@ -2862,6 +2863,15 @@ function visibleChargeSessions(sessions,hideNoCharge=false,unit='kWh'){
 }
 function lastChargeSession(sessions,unit='kWh'){
   return (sessions??[]).find(session=>!isNoChargeSession(session,unit));
+}
+// How far back Recent charges reads history for a requested session count.
+// A fixed 10-day window meant asking for 10 or 20 sessions silently showed
+// only whatever fit in 10 days; the window now grows with the request.
+// Recorder retention still caps what exists: the card says so when fewer
+// sessions than requested are available instead of pretending.
+function recentChargeWindowDays(limit){
+  const count=number(limit)??5;
+  return count<=5?10:count<=10?31:62;
 }
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
@@ -5993,14 +6003,15 @@ class VEBuilderCard extends HTMLElement {
       const counters={energy,cost,savings};
       const ids=[...new Set([connector,...Object.values(counters),power,voltage].filter(Boolean))];
       const range=this._recentChargeRanges?.get(block.id);
+      const windowDays=recentChargeWindowDays(this._recentChargeLimits?.get(block.id)??5);
       const timeZone=this._hass.config?.time_zone;
-      const key=JSON.stringify([connector,counters,power,voltage,range,timeZone]),old=this._recentCharges.get(block.id);
+      const key=JSON.stringify([connector,counters,power,voltage,range,windowDays,timeZone]),old=this._recentCharges.get(block.id);
       if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
       const entry={key,loading:true};
       this._recentCharges.set(block.id,entry);
       this._dirty=true;
       const now=Date.now(),dayMs=86400000;
-      const startTime=range?Date.parse(range.from+'T00:00:00Z')-dayMs:now-10*dayMs;
+      const startTime=range?Date.parse(range.from+'T00:00:00Z')-dayMs:now-windowDays*dayMs;
       const endTime=range?Math.min(now,Date.parse(range.to+'T00:00:00Z')+8*dayMs):now;
       const localDay=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
       this._hass.callWS({
@@ -6346,6 +6357,8 @@ class VEBuilderCard extends HTMLElement {
       return `<li><div><b>${escape(date.format(session.start))}</b>${badge}<small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
     }).join('');
     const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
+    const shortNote=!entry?.loading&&!entry?.error&&entry?.sessions&&sessions.length<limit
+      ?`<small role="status">${escape(this.t('Solo hay {count} sesiones visibles en el historial disponible.').replace('{count}',sessions.length))}</small>`:'';
     const last=lastChargeSession(entry?.sessions,unit||'kWh');
     const lastSummary=last?[this.t('Última carga'),date.format(last.start),last.chargeType??'',
       Number.isFinite(last.energy)?[format(last.energy,2,this.lang),unit].filter(Boolean).join(' '):''].filter(Boolean).join(' · '):'';
@@ -6383,7 +6396,7 @@ class VEBuilderCard extends HTMLElement {
         <button type="submit">${escape(this.t('Aplicar'))}</button>
       </form>`:''}
       </details>
-      ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(this.t(message))}</small>`}</details>`;
+      ${rows?`<ul>${rows}</ul>${shortNote}`:`<small role="status">${escape(this.t(message))}</small>`}</details>`;
   }
   vehicleStatistics(block){
     const settings=block.statistics??{};

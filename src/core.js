@@ -1,5 +1,5 @@
 import {translate} from './i18n.js';
-export const VERSION = '1.18.2-beta.1';
+export const VERSION = '1.18.2-beta.2';
 // AC/DC charge classification. Voltage wins when known: AC charging reports
 // mains voltage (about 230 V per phase in Europe) while DC fast charging
 // reports pack voltage, well above 300 V. Without voltage, peak power above
@@ -53,6 +53,15 @@ export function visibleChargeSessions(sessions,hideNoCharge=false,unit='kWh'){
 }
 export function lastChargeSession(sessions,unit='kWh'){
   return (sessions??[]).find(session=>!isNoChargeSession(session,unit));
+}
+// How far back Recent charges reads history for a requested session count.
+// A fixed 10-day window meant asking for 10 or 20 sessions silently showed
+// only whatever fit in 10 days; the window now grows with the request.
+// Recorder retention still caps what exists: the card says so when fewer
+// sessions than requested are available instead of pretending.
+export function recentChargeWindowDays(limit){
+  const count=number(limit)??5;
+  return count<=5?10:count<=10?31:62;
 }
 export const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',

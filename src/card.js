@@ -3,7 +3,7 @@ import {plainFieldStyles} from './styles.js';
 import {vehicleStatus,vehicleStatusStyles} from './vehicle-status.js';
 import {vehicleRain,rainStyles} from './rain.js';
 import {language,translate,standardLabel} from './i18n.js';
-import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,chargeType,sessionPeak,isNoChargeSession,visibleChargeSessions,lastChargeSession,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
+import {VERSION,TYPES,POSITIONS,escape,format,number,percentage,pressure,imageUrl,stateText,normalize,actionFor,isStandaloneBattery,chargingModeTap,BODY_PARTS,openingState,valueSeverity,readingFreshness,freshnessText,readingEntities,CHARGING_SOURCES,collectCardAlerts,chargeType,sessionPeak,isNoChargeSession,visibleChargeSessions,lastChargeSession,recentChargeWindowDays,recommendedPressure,tyrePressureSeverity,tyreAdvice,VEHICLE_STATISTICS} from './core.js';
 import {styles,compactStyles,powerLayoutStyles,vehicleMapStyles,valueColorStyles,recommendationStyles,freshnessStyles,alertSummaryStyles,chargingSourceStyles} from './styles.js';
 import {isBatteryBlock,batterySources,batteryPreheatAction,batteryVehicleLimitField,renderBattery,batteryStyles,parkedHistoryDays,parkedEnabled,parkedOptions,parkedTodayFromHistory} from './battery.js';
 import {tripOptions,tripsEnabled,tripDays,buildTrips,renderRecentTrips,tripRouteSource,tripRouteKey,routePointsFromHistory,routePointsFromCoordinateHistory,decimateRoutePoints,tripDayPickerEnabled,validTripDay,tripsForDay,tripDayCacheKey,tripLocalDate,routeMapLayout,routeMapSvg,zoomRouteMapView,panRouteMapView,ROUTE_MAP_MIN_ZOOM,ROUTE_MAP_MAX_ZOOM,ROUTE_MAP_MODAL_WIDTH,ROUTE_MAP_MODAL_HEIGHT} from './trips.js';
@@ -472,14 +472,15 @@ export class VEBuilderCard extends HTMLElement {
       const counters={energy,cost,savings};
       const ids=[...new Set([connector,...Object.values(counters),power,voltage].filter(Boolean))];
       const range=this._recentChargeRanges?.get(block.id);
+      const windowDays=recentChargeWindowDays(this._recentChargeLimits?.get(block.id)??5);
       const timeZone=this._hass.config?.time_zone;
-      const key=JSON.stringify([connector,counters,power,voltage,range,timeZone]),old=this._recentCharges.get(block.id);
+      const key=JSON.stringify([connector,counters,power,voltage,range,windowDays,timeZone]),old=this._recentCharges.get(block.id);
       if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
       const entry={key,loading:true};
       this._recentCharges.set(block.id,entry);
       this._dirty=true;
       const now=Date.now(),dayMs=86400000;
-      const startTime=range?Date.parse(range.from+'T00:00:00Z')-dayMs:now-10*dayMs;
+      const startTime=range?Date.parse(range.from+'T00:00:00Z')-dayMs:now-windowDays*dayMs;
       const endTime=range?Math.min(now,Date.parse(range.to+'T00:00:00Z')+8*dayMs):now;
       const localDay=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
       this._hass.callWS({
@@ -825,6 +826,8 @@ export class VEBuilderCard extends HTMLElement {
       return `<li><div><b>${escape(date.format(session.start))}</b>${badge}<small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
     }).join('');
     const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
+    const shortNote=!entry?.loading&&!entry?.error&&entry?.sessions&&sessions.length<limit
+      ?`<small role="status">${escape(this.t('Solo hay {count} sesiones visibles en el historial disponible.').replace('{count}',sessions.length))}</small>`:'';
     const last=lastChargeSession(entry?.sessions,unit||'kWh');
     const lastSummary=last?[this.t('Última carga'),date.format(last.start),last.chargeType??'',
       Number.isFinite(last.energy)?[format(last.energy,2,this.lang),unit].filter(Boolean).join(' '):''].filter(Boolean).join(' · '):'';
@@ -862,7 +865,7 @@ export class VEBuilderCard extends HTMLElement {
         <button type="submit">${escape(this.t('Aplicar'))}</button>
       </form>`:''}
       </details>
-      ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(this.t(message))}</small>`}</details>`;
+      ${rows?`<ul>${rows}</ul>${shortNote}`:`<small role="status">${escape(this.t(message))}</small>`}</details>`;
   }
   vehicleStatistics(block){
     const settings=block.statistics??{};
