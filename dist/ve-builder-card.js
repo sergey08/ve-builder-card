@@ -2809,7 +2809,7 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.18.2-beta.2';
+const VERSION = '1.18.2';
 // AC/DC charge classification. Voltage wins when known: AC charging reports
 // mains voltage (about 230 V per phase in Europe) while DC fast charging
 // reports pack voltage, well above 300 V. Without voltage, peak power above
