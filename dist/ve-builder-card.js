@@ -2798,7 +2798,18 @@ for(const [key,labels] of Object.entries({
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
 
-const VERSION = '1.18.1';
+// No-charge plug-in sessions (1.18.2): plugged in waiting for solar surplus
+// that never came, so the session delivered no energy.
+for(const [key,labels] of Object.entries({
+  'Sin carga · esperando excedentes':['No charge · waiting for surplus','Sem carregamento · à espera de excedentes','Aucune recharge · en attente de surplus','Keine Ladung · wartet auf Überschuss','Nessuna ricarica · in attesa di eccedenze','Geen lading · wacht op overschot'],
+  'Solo hay {count} sesiones visibles en el historial disponible.':['Only {count} visible sessions exist in the available history.','Só existem {count} sessões visíveis no histórico disponível.','Il n\'existe que {count} sessions visibles dans l\'historique disponible.','Im verfügbaren Verlauf gibt es nur {count} sichtbare Sitzungen.','Nella cronologia disponibile esistono solo {count} sessioni visibili.','Er bestaan slechts {count} zichtbare sessies in de beschikbare geschiedenis.'],
+  'Ocultar sesiones sin carga':['Hide no-charge sessions','Ocultar sessões sem carregamento','Masquer les sessions sans recharge','Sitzungen ohne Ladung ausblenden','Nascondi sessioni senza ricarica','Sessies zonder lading verbergen']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}
+
+const VERSION = '1.18.2';
 // AC/DC charge classification. Voltage wins when known: AC charging reports
 // mains voltage (about 230 V per phase in Europe) while DC fast charging
 // reports pack voltage, well above 300 V. Without voltage, peak power above
@@ -2834,6 +2845,33 @@ function sessionPeak(rows,start,end,scale=1,lookbackMs=0){
     }
   }
   return peak;
+}
+// A plug-in session that delivered (almost) no energy: the car sat plugged
+// in waiting for solar surplus that never came, or simply did not charge.
+// Below 0.05 kWh (50 Wh) counts as no charge; unknown energy never does, so
+// a missing counter cannot invent the label. Energy is normalised by unit.
+const NO_CHARGE_MAX_KWH=0.05;
+function isNoChargeSession(session,unit='kWh'){
+  const energy=number(session?.energy);
+  if(energy===null)return false;
+  const scale=unit==='Wh'?0.001:unit==='MWh'?1000:1;
+  return energy*scale<NO_CHARGE_MAX_KWH;
+}
+function visibleChargeSessions(sessions,hideNoCharge=false,unit='kWh'){
+  const list=sessions??[];
+  return hideNoCharge?list.filter(session=>!isNoChargeSession(session,unit)):list;
+}
+function lastChargeSession(sessions,unit='kWh'){
+  return (sessions??[]).find(session=>!isNoChargeSession(session,unit));
+}
+// How far back Recent charges reads history for a requested session count.
+// A fixed 10-day window meant asking for 10 or 20 sessions silently showed
+// only whatever fit in 10 days; the window now grows with the request.
+// Recorder retention still caps what exists: the card says so when fewer
+// sessions than requested are available instead of pretending.
+function recentChargeWindowDays(limit){
+  const count=number(limit)??5;
+  return count<=5?10:count<=10?31:62;
 }
 const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
@@ -4120,8 +4158,8 @@ class VEBuilderEditor extends HTMLElement {
       }
     }else if(block.type==='expenses'){
       const charges=this.panel(panel,block.id+'-recent-charges','Cargas recientes');
-      const chargeLabels={connector_entity:'Manguera de carga',charged_entity:'Energía cargada',cost_entity:'Coste de carga',solar_savings_entity:'Ahorro solar',power_entity:'Potencia de carga',voltage_entity:'Voltaje de carga'};
-      const chargeForm=this.form(charges,block.recent_charges??{},Object.keys(chargeLabels).map(key=>entity(key,key==='connector_entity'?'binary_sensor':'sensor')),patch=>{
+      const chargeLabels={connector_entity:'Manguera de carga',charged_entity:'Energía cargada',cost_entity:'Coste de carga',solar_savings_entity:'Ahorro solar',power_entity:'Potencia de carga',voltage_entity:'Voltaje de carga',hide_no_charge_sessions:'Ocultar sesiones sin carga'};
+      const chargeForm=this.form(charges,{hide_no_charge_sessions:false,...block.recent_charges},Object.keys(chargeLabels).map(key=>key==='hide_no_charge_sessions'?bool(key):entity(key,key==='connector_entity'?'binary_sensor':'sensor')),patch=>{
         block.recent_charges={...block.recent_charges,...patch};
         this.emit();
       },{labels:chargeLabels});
@@ -5965,14 +6003,15 @@ class VEBuilderCard extends HTMLElement {
       const counters={energy,cost,savings};
       const ids=[...new Set([connector,...Object.values(counters),power,voltage].filter(Boolean))];
       const range=this._recentChargeRanges?.get(block.id);
+      const windowDays=recentChargeWindowDays(this._recentChargeLimits?.get(block.id)??5);
       const timeZone=this._hass.config?.time_zone;
-      const key=JSON.stringify([connector,counters,power,voltage,range,timeZone]),old=this._recentCharges.get(block.id);
+      const key=JSON.stringify([connector,counters,power,voltage,range,windowDays,timeZone]),old=this._recentCharges.get(block.id);
       if(old?.key===key&&(old.loading||Date.now()-old.checked<300000))continue;
       const entry={key,loading:true};
       this._recentCharges.set(block.id,entry);
       this._dirty=true;
       const now=Date.now(),dayMs=86400000;
-      const startTime=range?Date.parse(range.from+'T00:00:00Z')-dayMs:now-10*dayMs;
+      const startTime=range?Date.parse(range.from+'T00:00:00Z')-dayMs:now-windowDays*dayMs;
       const endTime=range?Math.min(now,Date.parse(range.to+'T00:00:00Z')+8*dayMs):now;
       const localDay=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
       this._hass.callWS({
@@ -6302,21 +6341,25 @@ class VEBuilderCard extends HTMLElement {
     const range=this._recentChargeRanges?.get(block.id);
     const draft=this._recentChargeDrafts?.get(block.id)??range;
     const today=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-    const rows=entry?.sessions?.slice(0,limit).map(session=>{
+    const sessions=visibleChargeSessions(entry?.sessions,block.recent_charges.hide_no_charge_sessions===true,unit||'kWh');
+    const rows=sessions.slice(0,limit).map(session=>{
       const minutes=Math.round((session.end-session.start)/60000);
       const duration=[minutes>=60?Math.floor(minutes/60)+' h':'',minutes%60+' min'].filter(Boolean).join(' ');
-      const energy=Number.isFinite(session.energy)?[format(session.energy,2,this.lang),unit].filter(Boolean).join(' '):'';
+      const noCharge=isNoChargeSession(session,unit||'kWh');
+      const energy=noCharge?this.t('Sin carga · esperando excedentes'):Number.isFinite(session.energy)?[format(session.energy,2,this.lang),unit].filter(Boolean).join(' '):'';
       const showAmount=(value,id,label,className)=>{
         const unit=this.state[id]?.attributes?.unit_of_measurement??'';
         return `<small class="${className}">${escape(this.t(label)+' · '+[format(value,2,this.lang),unit].filter(Boolean).join(' '))}</small>`;
       };
-      const savings=session.savings>0?showAmount(session.savings,block.recent_charges.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
-      const cost=Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.recent_charges.cost_entity,'Coste de carga','ve-charge-cost'):'';
-      const badge=session.chargeType?` <span class="ve-charge-type ve-charge-type-${session.chargeType.toLowerCase()}" title="${escape(this.t(session.chargeType==='DC'?'Carga rápida en corriente continua':'Carga en corriente alterna'))}">${session.chargeType}</span>`:'';
+      const savings=!noCharge&&session.savings>0?showAmount(session.savings,block.recent_charges.solar_savings_entity,'Ahorro solar','ve-charge-savings'):'';
+      const cost=!noCharge&&Number.isFinite(session.cost)&&(session.cost>0||!savings)?showAmount(session.cost,block.recent_charges.cost_entity,'Coste de carga','ve-charge-cost'):'';
+      const badge=!noCharge&&session.chargeType?` <span class="ve-charge-type ve-charge-type-${session.chargeType.toLowerCase()}" title="${escape(this.t(session.chargeType==='DC'?'Carga rápida en corriente continua':'Carga en corriente alterna'))}">${session.chargeType}</span>`:'';
       return `<li><div><b>${escape(date.format(session.start))}</b>${badge}<small>${escape(duration)}</small></div><div class="ve-recent-amount"><b>${escape(energy)}</b>${cost}${savings}</div></li>`;
     }).join('');
     const message=entry?.loading?'Cargando estadísticas…':entry?.error?'Estadísticas no disponibles.':'No hay sesiones en este periodo.';
-    const last=entry?.sessions?.[0];
+    const shortNote=!entry?.loading&&!entry?.error&&entry?.sessions&&sessions.length<limit
+      ?`<small role="status">${escape(this.t('Solo hay {count} sesiones visibles en el historial disponible.').replace('{count}',sessions.length))}</small>`:'';
+    const last=lastChargeSession(entry?.sessions,unit||'kWh');
     const lastSummary=last?[this.t('Última carga'),date.format(last.start),last.chargeType??'',
       Number.isFinite(last.energy)?[format(last.energy,2,this.lang),unit].filter(Boolean).join(' '):''].filter(Boolean).join(' · '):'';
     return `<style>
@@ -6353,7 +6396,7 @@ class VEBuilderCard extends HTMLElement {
         <button type="submit">${escape(this.t('Aplicar'))}</button>
       </form>`:''}
       </details>
-      ${rows?`<ul>${rows}</ul>`:`<small role="status">${escape(this.t(message))}</small>`}</details>`;
+      ${rows?`<ul>${rows}</ul>${shortNote}`:`<small role="status">${escape(this.t(message))}</small>`}</details>`;
   }
   vehicleStatistics(block){
     const settings=block.statistics??{};

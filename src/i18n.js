@@ -2795,3 +2795,14 @@ for(const [key,labels] of Object.entries({
   EN[key]=labels[0];
   ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
 }
+
+// No-charge plug-in sessions (1.18.2): plugged in waiting for solar surplus
+// that never came, so the session delivered no energy.
+for(const [key,labels] of Object.entries({
+  'Sin carga · esperando excedentes':['No charge · waiting for surplus','Sem carregamento · à espera de excedentes','Aucune recharge · en attente de surplus','Keine Ladung · wartet auf Überschuss','Nessuna ricarica · in attesa di eccedenze','Geen lading · wacht op overschot'],
+  'Solo hay {count} sesiones visibles en el historial disponible.':['Only {count} visible sessions exist in the available history.','Só existem {count} sessões visíveis no histórico disponível.','Il n\'existe que {count} sessions visibles dans l\'historique disponible.','Im verfügbaren Verlauf gibt es nur {count} sichtbare Sitzungen.','Nella cronologia disponibile esistono solo {count} sessioni visibili.','Er bestaan slechts {count} zichtbare sessies in de beschikbare geschiedenis.'],
+  'Ocultar sesiones sin carga':['Hide no-charge sessions','Ocultar sessões sem carregamento','Masquer les sessions sans recharge','Sitzungen ohne Ladung ausblenden','Nascondi sessioni senza ricarica','Sessies zonder lading verbergen']
+})){
+  EN[key]=labels[0];
+  ['pt','fr','de','it','nl'].forEach((code,index)=>EXTRA[code][key]=labels[index+1]);
+}

@@ -1,5 +1,5 @@
 import {translate} from './i18n.js';
-export const VERSION = '1.18.1';
+export const VERSION = '1.18.2';
 // AC/DC charge classification. Voltage wins when known: AC charging reports
 // mains voltage (about 230 V per phase in Europe) while DC fast charging
 // reports pack voltage, well above 300 V. Without voltage, peak power above
@@ -35,6 +35,33 @@ export function sessionPeak(rows,start,end,scale=1,lookbackMs=0){
     }
   }
   return peak;
+}
+// A plug-in session that delivered (almost) no energy: the car sat plugged
+// in waiting for solar surplus that never came, or simply did not charge.
+// Below 0.05 kWh (50 Wh) counts as no charge; unknown energy never does, so
+// a missing counter cannot invent the label. Energy is normalised by unit.
+export const NO_CHARGE_MAX_KWH=0.05;
+export function isNoChargeSession(session,unit='kWh'){
+  const energy=number(session?.energy);
+  if(energy===null)return false;
+  const scale=unit==='Wh'?0.001:unit==='MWh'?1000:1;
+  return energy*scale<NO_CHARGE_MAX_KWH;
+}
+export function visibleChargeSessions(sessions,hideNoCharge=false,unit='kWh'){
+  const list=sessions??[];
+  return hideNoCharge?list.filter(session=>!isNoChargeSession(session,unit)):list;
+}
+export function lastChargeSession(sessions,unit='kWh'){
+  return (sessions??[]).find(session=>!isNoChargeSession(session,unit));
+}
+// How far back Recent charges reads history for a requested session count.
+// A fixed 10-day window meant asking for 10 or 20 sessions silently showed
+// only whatever fit in 10 days; the window now grows with the request.
+// Recorder retention still caps what exists: the card says so when fewer
+// sessions than requested are available instead of pretending.
+export function recentChargeWindowDays(limit){
+  const count=number(limit)??5;
+  return count<=5?10:count<=10?31:62;
 }
 export const VEHICLE_STATISTICS={
   distance_entity:'Distancia recorrida',
