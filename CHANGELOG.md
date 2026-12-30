@@ -1,4 +1,4 @@
-# **VE Builder Card 1.18.3-beta.1 — Trip times honest with sparse polling!**<br>**¡Horas de viaje honestas con sondeo escaso!**
+# **VE Builder Card 1.18.3 — Trip times honest with sparse polling!**<br>**¡Horas de viaje honestas con sondeo escaso!**
 
 ## English
 
