@@ -184,7 +184,8 @@ function tripSegmentsByOdometer(rows){
     if(previous&&row.value>previous.value){
       if(!current||row.time-current.end>30*60000){
         if(current)segments.push(current);
-        current={start:previous.time,end:row.time,startValue:previous.value,endValue:row.value};
+        current={start:previous.time,end:row.time,startValue:previous.value,
+          endValue:row.value,firstTime:row.time,previousTime:previous.time};
       }else{
         current.end=row.time;
         current.endValue=row.value;
@@ -194,6 +195,43 @@ function tripSegmentsByOdometer(rows){
   }
   if(current)segments.push(current);
   return segments;
+}
+// Odometer-only boundaries are estimates, and sparse polling makes
+// the naive ones wrong: the reading before the first increment can
+// be the history window seed hours earlier, or the last poll before
+// a long park, so the trip appeared to start long before departure
+// (issue #23: a 09:00 departure shown at 07:00). Cars that poll
+// every ~10 minutes while driving and stay silent parked leave a
+// clear signature instead: activity (odometer, SOC or speed
+// readings) resumes after a long silence shortly before the first
+// increment. That wake-up reading is the honest start estimate.
+// Without such a burst, the start is never claimed earlier than
+// 30 minutes before the first increment. The end extends to the
+// last moving speed reading shortly after the last increment,
+// because the final poll can precede arrival by one interval.
+function tripRefineOdometerSegments(segments,activity,speed){
+  const times=[...new Set(activity.map(row=>row.time))].sort((a,b)=>a-b);
+  return segments.map((segment,index)=>{
+    const first=segment.firstTime??segment.start;
+    let start=segment.start;
+    let burst=null;
+    for(let i=0;i<times.length;i++){
+      if(times[i]>first)break;
+      if(i>0&&times[i]-times[i-1]>20*60000)burst=times[i];
+    }
+    const previousEnd=segments[index-1]?.end??-Infinity;
+    if(burst!==null&&burst>=first-45*60000&&burst>previousEnd)start=burst;
+    else if(first-start>30*60000)start=first;
+    let end=segment.end;
+    const nextFirst=segments[index+1]?.firstTime??Infinity;
+    for(const row of speed){
+      if(row.value<=0||row.time<=end)continue;
+      if(row.time>segment.end+20*60000||row.time>=nextFirst)break;
+      if(row.time-end>20*60000)break;
+      end=row.time;
+    }
+    return {...segment,start,end};
+  });
 }
 // Brief stops in P (fuel, a gate, dropping someone off) must not split
 // one journey into fragments: merge segments separated by up to
@@ -221,7 +259,9 @@ export function buildTrips(history,options={},units={}){
   // apart; the 15-minute merge is for gear segments split by brief stops.
   const segments=options.shift_entity
     ?tripMergeSegments(tripSegmentsByShift(history?.[options.shift_entity]))
-    :tripSegmentsByOdometer(history?.[options.odometer_entity]);
+    :tripRefineOdometerSegments(
+      tripSegmentsByOdometer(history?.[options.odometer_entity]),
+      [...odometer,...soc,...speed],speed);
   const usable=number(options.usable_battery_kwh);
   const trips=segments.map(segment=>{
     const end=segment.end??Math.max(segment.start,

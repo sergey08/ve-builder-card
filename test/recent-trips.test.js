@@ -96,6 +96,43 @@ test('odometer increments segment trips when there is no gear sensor',()=>{
   assert.deepEqual(merged.map(trip=>trip.distance),[3,4]);
 });
 
+test('sparse polling does not pull odometer trip starts hours early (issue #23)',()=>{
+  // Skoda-like history from issue #23, anonymised to minute offsets:
+  // the car polls every ~10 minutes while driving and stays silent
+  // parked, so the reading before the first increment is the window
+  // seed two hours earlier, and the last poll before a 42-minute
+  // park precedes the return departure. Real trips: 0-53 and
+  // 95-175 minutes. The old code showed starts at -120 and 55.
+  const sparse={
+    'sensor.odometer':rows([-120,1000],[-110,1000],[10,1001],[20,1007],
+      [30,1018],[40,1031],[50,1043],[55,1045],[100,1052],[110,1065],
+      [115,1066],[130,1070],[140,1081],[145,1082],[165,1083]),
+    'sensor.soc':rows([-120,80],[0,81],[10,80],[30,75],[50,70],
+      [105,65],[115,64],[145,61],[165,60]),
+    'sensor.speed':rows([52,0],[54,4],[56,0],[58,0],[95,72],[97,83],
+      [110,68],[115,0],[128,68],[132,86],[164,40],[175,11],[179,14])
+  };
+  const {shift_entity,...noShift}=options;
+  const trips=buildTrips(sparse,noShift,{odometer:'km',speed:'km/h'});
+  assert.equal(trips.length,2);
+  const [back,out]=trips;
+  // Wake-up reading after the silence, not the window seed.
+  assert.equal(out.start,T);
+  assert.equal(out.distance,45);
+  // First moving speed reading after the park, not the last poll
+  // before it; end extends to the last moving reading.
+  assert.equal(back.start,T+95*min);
+  assert.equal(back.end,T+179*min);
+  assert.equal(back.distance,38);
+  // Without a speed sensor the return starts at its first
+  // increment instead of before the park.
+  const {speed_entity,...noSpeed}=noShift;
+  const bare=buildTrips(sparse,noSpeed,{odometer:'km'});
+  assert.equal(bare[1].start,T);
+  assert.equal(bare[0].start,T+100*min);
+  assert.equal(bare[0].end,T+165*min);
+});
+
 test('missing sources omit figures instead of showing fictitious zeros',()=>{
   const bare=buildTrips({'sensor.odometer':history['sensor.odometer']},
     {odometer_entity:'sensor.odometer'},{});
